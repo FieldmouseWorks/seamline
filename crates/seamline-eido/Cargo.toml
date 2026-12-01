@@ -1,0 +1,19 @@
+[package]
+name = "seamline-eido"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Typed model for a small profile of the NENA Emergency Incident Data Object (EIDO)"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

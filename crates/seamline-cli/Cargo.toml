@@ -1,0 +1,25 @@
+[package]
+name = "seamline-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Command-line tool: simulate a CAD feed, convert it to EIDO, and check the result"
+
+[[bin]]
+name = "seamline"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+seamline-check.workspace = true
+seamline-eido.workspace = true
+seamline-sim.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+
+[lints]
+workspace = true

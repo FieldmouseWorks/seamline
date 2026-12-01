@@ -1,0 +1,5 @@
+/target
+# NENA's schema files are fetched by scripts/fetch-nena-schema.sh, never committed:
+# their repository declares no license. See docs/GAPS.md, G-01.
+/vendor-nena
+/out

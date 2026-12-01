@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/seamline-eido",
+  "crates/seamline-check",
+  "crates/seamline-sim",
+  "crates/seamline-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.97"
+
+[workspace.dependencies]
+anyhow = "1.0.104"
+clap = { version = "4.6.7", features = ["derive"] }
+jsonschema = { version = "0.61.2", default-features = false }
+roxmltree = "0.21"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+serde-saphyr = "2.1.1"
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+toml = "1.2"
+
+seamline-eido = { path = "crates/seamline-eido" }
+seamline-check = { path = "crates/seamline-check" }
+seamline-sim = { path = "crates/seamline-sim" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"

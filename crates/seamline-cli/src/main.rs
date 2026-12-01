@@ -1,0 +1,464 @@
+//! `seamline`: simulate a CAD feed, convert it to EIDO, check the result.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand, ValueEnum};
+use seamline_check::{Report, Schema, Status, mutate};
+use seamline_eido::registry;
+use seamline_sim::local::LocalIncident;
+use seamline_sim::mapping::Mapping;
+use seamline_sim::{adapter, scenario};
+use serde::Serialize;
+use serde_json::Value;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+const DEFAULT_SCHEMA: &str = "vendor-nena/openapi.yaml";
+const DEFAULT_MAPPING: &str = "fixtures/mappings/harlow-county-911.toml";
+const DEFAULT_RECEIVED: &str = "2026-03-14T02:38:12-05:00";
+
+#[derive(Parser)]
+#[command(
+    name = "seamline",
+    version,
+    about = "Simulate a CAD feed, convert it to EIDO, and check the result"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum OutputFormat {
+    Text,
+    Json,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Write the snapshots of an invented structure fire, in a made-up CAD's own format
+    Sim {
+        /// Folder to write one JSON file per snapshot into
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// When the first call was received (RFC 3339)
+        #[arg(long, default_value = DEFAULT_RECEIVED)]
+        received: String,
+    },
+    /// Convert one snapshot from the local format to EIDO, using a mapping file
+    Adapt {
+        /// A snapshot written by `seamline sim`
+        input: PathBuf,
+        #[arg(long, default_value = DEFAULT_MAPPING)]
+        mapping: PathBuf,
+        /// Where to write the EIDO; standard output when omitted
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Check EIDO files against NENA's schema and the rules from the standard's text
+    Check {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// NENA's openapi.yaml; defaults to vendor-nena/openapi.yaml when present
+        #[arg(long, conflicts_with = "no_schema")]
+        schema: Option<PathBuf>,
+        /// Explicitly run rules only without NENA's OpenAPI schema
+        #[arg(long)]
+        no_schema: bool,
+        /// Output format: human-readable text or machine-readable JSON
+        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
+        format: OutputFormat,
+        /// Also break each file on purpose and confirm every break is reported
+        #[arg(long)]
+        self_test: bool,
+    },
+    /// Run the whole loop: simulate, convert, check every snapshot, then test the checker
+    Demo {
+        #[arg(long, default_value = DEFAULT_MAPPING)]
+        mapping: PathBuf,
+        #[arg(long, conflicts_with = "no_schema")]
+        schema: Option<PathBuf>,
+        /// Explicitly run rules only without NENA's OpenAPI schema
+        #[arg(long)]
+        no_schema: bool,
+        /// Folder to keep the local snapshots and EIDOs in
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+    },
+    /// List valid values from the embedded EIDO Chapter 3 registries
+    Codes {
+        /// Registry slug or NENA name (omit to list every registry)
+        registry: Option<String>,
+        /// Show only values containing this text (case-insensitive)
+        #[arg(long)]
+        filter: Option<String>,
+    },
+}
+
+#[derive(Serialize)]
+struct CheckJsonOutput {
+    schema: Option<SchemaInfo>,
+    passed: bool,
+    files: Vec<FileCheckJson>,
+}
+
+#[derive(Serialize)]
+struct SchemaInfo {
+    path: String,
+    sha256: String,
+    external_references_skipped: usize,
+}
+
+#[derive(Serialize)]
+struct FileCheckJson {
+    file: String,
+    bytes: usize,
+    passed: bool,
+    report: Report,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    self_test: Option<Vec<mutate::Outcome>>,
+}
+
+fn load_schema(
+    given: Option<&Path>,
+    no_schema: bool,
+    quiet: bool,
+) -> Result<Option<(PathBuf, Schema)>> {
+    if no_schema {
+        if !quiet {
+            println!("Schema skipped (--no-schema): only the rules will run.");
+        }
+        return Ok(None);
+    }
+    let path = match given {
+        Some(path) => path.to_path_buf(),
+        None if Path::new(DEFAULT_SCHEMA).exists() => PathBuf::from(DEFAULT_SCHEMA),
+        None => {
+            bail!(
+                "schema file {DEFAULT_SCHEMA} not found. Run scripts/fetch-nena-schema.sh, \
+                 pass --schema <path>, or pass --no-schema to run rules only."
+            );
+        }
+    };
+    let schema = Schema::load(&path)?;
+    if !quiet {
+        println!("Schema {}  sha256 {}", path.display(), schema.sha256);
+        if schema.external_references > 0 {
+            println!(
+                "  {} reference(s) to NIEM files were not followed; person and vehicle content is not validated",
+                schema.external_references
+            );
+        }
+    }
+    Ok(Some((path, schema)))
+}
+
+fn load_mapping(path: &Path) -> Result<Mapping> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    Mapping::from_toml(&text).with_context(|| path.display().to_string())
+}
+
+fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
+    let mut text = serde_json::to_string_pretty(value)?;
+    text.push('\n');
+    std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
+}
+
+fn summary(report: &Report) -> String {
+    let schema = match &report.schema_errors {
+        None => "schema skipped".to_owned(),
+        Some(errors) if errors.is_empty() => "schema pass".to_owned(),
+        Some(errors) => format!("schema {} error(s)", errors.len()),
+    };
+    format!(
+        "{schema}; rules: {} pass, {} fail, {} warn, {} n/a",
+        report.count(Status::Pass),
+        report.count(Status::Fail),
+        report.count(Status::Warn),
+        report.count(Status::NotApplicable)
+    )
+}
+
+fn self_test_passed(outcomes: &[mutate::Outcome], has_schema: bool) -> bool {
+    outcomes.iter().all(|outcome| {
+        if !outcome.applied {
+            return true;
+        }
+        let needs_schema = matches!(outcome.expected, "schema" | "S8") && !has_schema;
+        needs_schema || outcome.as_expected()
+    })
+}
+
+/// Prints each planted defect outcome and returns whether every applicable break was reported.
+fn print_self_test(outcomes: &[mutate::Outcome], has_schema: bool) -> bool {
+    for outcome in outcomes {
+        let needs_schema = matches!(outcome.expected, "schema" | "S8") && !has_schema;
+        let verdict = if !outcome.applied {
+            "SKIPPED     "
+        } else if needs_schema && !outcome.as_expected() {
+            "NEEDS SCHEMA"
+        } else if outcome.as_expected() {
+            "DETECTED    "
+        } else if outcome.detected() {
+            "WRONG RULE  "
+        } else {
+            "MISSED      "
+        };
+        println!(
+            "  {verdict} {:<54} expected {:<6} reported by {}",
+            outcome.name,
+            outcome.expected,
+            if outcome.reported_by.is_empty() {
+                "nothing".to_owned()
+            } else {
+                outcome.reported_by.join(", ")
+            }
+        );
+    }
+    let applied = outcomes.iter().filter(|outcome| outcome.applied).count();
+    let skipped = outcomes.len() - applied;
+    let detected = outcomes
+        .iter()
+        .filter(|outcome| outcome.applied && outcome.as_expected())
+        .count();
+    if skipped == 0 {
+        println!("  {detected} of {applied} planted defects reported by the expected check");
+    } else {
+        println!(
+            "  {detected} of {applied} applied defects reported by the expected check ({skipped} skipped)"
+        );
+    }
+    self_test_passed(outcomes, has_schema)
+}
+
+fn run_codes(query: Option<&str>, filter: Option<&str>) -> Result<bool> {
+    let Some(query) = query else {
+        println!("{:<24} {:<36} {:<7} VALUES", "SLUG", "REGISTRY", "SECTION");
+        for info in registry::REGISTRIES {
+            println!(
+                "{:<24} {:<36} {:<7} {}",
+                info.slug,
+                info.name,
+                info.section,
+                info.values.len()
+            );
+        }
+        return Ok(true);
+    };
+    let Some(info) = registry::find_registry(query) else {
+        let slugs: Vec<&str> = registry::REGISTRIES.iter().map(|r| r.slug).collect();
+        bail!(
+            "unknown registry {query:?}. Available: {}",
+            slugs.join(", ")
+        );
+    };
+    let needle = filter.map(str::to_ascii_lowercase);
+    let mut matched = 0usize;
+    for value in info.values {
+        if needle
+            .as_deref()
+            .is_none_or(|q| value.to_ascii_lowercase().contains(q))
+        {
+            println!("{value}");
+            matched += 1;
+        }
+    }
+    eprintln!(
+        "{} (section {}): {matched} of {} value(s)",
+        info.name,
+        info.section,
+        info.values.len()
+    );
+    Ok(true)
+}
+
+fn run(cli: Cli) -> Result<bool> {
+    match cli.command {
+        Command::Sim {
+            out,
+            seed,
+            received,
+        } => {
+            let received = OffsetDateTime::parse(&received, &Rfc3339)
+                .context("--received is not an RFC 3339 time")?;
+            std::fs::create_dir_all(&out)?;
+            for (index, stage) in scenario::structure_fire(seed, received).iter().enumerate() {
+                let path = out.join(format!(
+                    "{}-{}.local.json",
+                    index + 1,
+                    stage.status.to_lowercase()
+                ));
+                write_json(&path, stage)?;
+                println!("wrote {}", path.display());
+            }
+            Ok(true)
+        }
+        Command::Adapt {
+            input,
+            mapping,
+            out,
+        } => {
+            let mapping = load_mapping(&mapping)?;
+            let text = std::fs::read_to_string(&input)
+                .with_context(|| format!("cannot read {}", input.display()))?;
+            let local: LocalIncident =
+                serde_json::from_str(&text).with_context(|| input.display().to_string())?;
+            let eido = adapter::to_eido(&local, &mapping)?;
+            match out {
+                Some(path) => write_json(&path, &eido)?,
+                None => println!("{}", serde_json::to_string_pretty(&eido)?),
+            }
+            Ok(true)
+        }
+        Command::Check {
+            files,
+            schema,
+            no_schema,
+            format,
+            self_test: with_self_test,
+        } => {
+            let quiet = format == OutputFormat::Json;
+            let loaded_schema = load_schema(schema.as_deref(), no_schema, quiet)?;
+            let schema_ref = loaded_schema.as_ref().map(|(_, s)| s);
+            let mut all_passed = true;
+            let mut json_files = Vec::new();
+            for file in &files {
+                let bytes = std::fs::read(file)
+                    .with_context(|| format!("cannot read {}", file.display()))?;
+                let eido: Value =
+                    serde_json::from_slice(&bytes).with_context(|| file.display().to_string())?;
+                let report = seamline_check::check_bytes(bytes.len(), &eido, schema_ref);
+                let mut file_passed = report.passed();
+                let mut outcomes_opt = None;
+                if format == OutputFormat::Text {
+                    println!(
+                        "\n{}: {}",
+                        file.display(),
+                        if report.passed() { "PASS" } else { "FAIL" }
+                    );
+                    print!("{}", report.render());
+                }
+                if with_self_test {
+                    if !report.passed() {
+                        bail!("the self-test needs a file that passes to start from");
+                    }
+                    let outcomes = mutate::run(&eido, schema_ref);
+                    if format == OutputFormat::Text {
+                        println!("\nSelf-test on {}:", file.display());
+                        file_passed &= print_self_test(&outcomes, schema_ref.is_some());
+                    } else {
+                        file_passed &= self_test_passed(&outcomes, schema_ref.is_some());
+                    }
+                    outcomes_opt = Some(outcomes);
+                }
+                all_passed &= file_passed;
+                if format == OutputFormat::Json {
+                    json_files.push(FileCheckJson {
+                        file: file.display().to_string(),
+                        bytes: bytes.len(),
+                        passed: file_passed,
+                        report,
+                        self_test: outcomes_opt,
+                    });
+                }
+            }
+            if format == OutputFormat::Json {
+                let payload = CheckJsonOutput {
+                    schema: loaded_schema.map(|(path, s)| SchemaInfo {
+                        path: path.display().to_string(),
+                        sha256: s.sha256,
+                        external_references_skipped: s.external_references,
+                    }),
+                    passed: all_passed,
+                    files: json_files,
+                };
+                println!("{}", serde_json::to_string_pretty(&payload)?);
+            }
+            Ok(all_passed)
+        }
+        Command::Demo {
+            mapping,
+            schema,
+            no_schema,
+            out,
+            seed,
+        } => {
+            let mapping = load_mapping(&mapping)?;
+            let loaded_schema = load_schema(schema.as_deref(), no_schema, false)?;
+            let schema_ref = loaded_schema.as_ref().map(|(_, s)| s);
+            let received = OffsetDateTime::parse(DEFAULT_RECEIVED, &Rfc3339)?;
+            if let Some(out) = &out {
+                std::fs::create_dir_all(out)?;
+            }
+            let stages = scenario::structure_fire(seed, received);
+            let agency_names: Vec<&str> = mapping
+                .agencies
+                .values()
+                .map(|agency| agency.name.as_str())
+                .collect();
+            println!(
+                "\nA made-up structure fire at {}, incident {}, in {} snapshots (mapped agencies: {}):",
+                mapping.source.name,
+                stages[0].incident_number,
+                stages.len(),
+                agency_names.join(", ")
+            );
+            let mut all_passed = true;
+            let mut last = None;
+            for (index, stage) in stages.iter().enumerate() {
+                let eido = serde_json::to_value(adapter::to_eido(stage, &mapping)?)?;
+                let report = seamline_check::check(&eido, schema_ref);
+                println!(
+                    "  {} {:<3} {}  {} unit(s), {} note(s)  ->  {}  ({})",
+                    index + 1,
+                    stage.status,
+                    stage.updated_at.format(&Rfc3339)?,
+                    stage.units.len(),
+                    stage.notes.len(),
+                    if report.passed() { "PASS" } else { "FAIL" },
+                    summary(&report)
+                );
+                if !report.passed() {
+                    print!("{}", report.render());
+                }
+                all_passed &= report.passed();
+                if let Some(out) = &out {
+                    let name = format!("{}-{}", index + 1, stage.status.to_lowercase());
+                    write_json(&out.join(format!("{name}.local.json")), stage)?;
+                    write_json(&out.join(format!("{name}.eido.json")), &eido)?;
+                }
+                last = Some((report, eido));
+            }
+            if let Some((report, eido)) = last {
+                println!("\nThe last snapshot, rule by rule:");
+                print!("{}", report.render());
+                println!("\nThe same snapshot, broken on purpose one way at a time:");
+                let outcomes = mutate::run(&eido, schema_ref);
+                all_passed &= print_self_test(&outcomes, schema_ref.is_some());
+            }
+            if let Some(out) = &out {
+                println!("\nSnapshots and EIDOs are in {}", out.display());
+            }
+            Ok(all_passed)
+        }
+        Command::Codes { registry, filter } => run_codes(registry.as_deref(), filter.as_deref()),
+    }
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            ExitCode::from(2)
+        }
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "seamline-check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Checks an EIDO against NENA's published schema and against rules from the standard's text"
+
+[dependencies]
+jsonschema.workspace = true
+roxmltree.workspace = true
+seamline-eido.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde-saphyr.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+time.workspace = true
+
+[lints]
+workspace = true

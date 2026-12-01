@@ -1,0 +1,80 @@
+# Mapping for a fictional dispatch center, Harlow County 911.
+#
+# Left of each "=" is a code as this center's CAD uses it. Right is the
+# common value the EIDO standard defines for it (NENA-STA-021.1b, chapter 3).
+# Every common value is checked against its registry when this file loads.
+# Nothing here describes a real agency.
+
+[source]
+name = "Harlow County 911"
+agency_id = "harlowcounty911.example"
+element_id = "cad.harlowcounty911.example"
+agency_type = ["psap"]
+country = "US"
+
+# Role names for the people and units the feed mentions. These come from a
+# registry in NENA-STA-010 that this project has not been able to check;
+# "Dispatching" is the standard's own example, "Responder" is a placeholder.
+[agent_roles]
+dispatcher = "Dispatching"
+unit = "Responder"
+
+# The CAD's agency codes.
+[agencies.RFD]
+name = "Riverbend Fire Department"
+agency_id = "riverbendfire.example"
+agency_type = ["fire"]
+
+[agencies.HEMS]
+name = "Harlow County EMS"
+agency_id = "harlowems.example"
+agency_type = ["ems"]
+
+# Nature codes -> common incident types (APCO ANS 2.103.2-2019).
+[incident_type]
+STRF = "FSTRU"   # structure fire
+VEHF = "FVEH"    # vehicle fire
+BRSH = "FBRUSH"  # brush fire
+MVAI = "MVAINJY" # crash with injuries
+CARD = "CARDIAC"
+FALM = "ALRF"    # fire alarm
+
+# Incident statuses. A local status can mean more than one common status.
+# EIDO section 3.3 defines no Pending/Holding status, so PND maps to Active
+# until units are assigned (docs/GAPS.md, G-22).
+[incident_status]
+PND = ["Active"]
+DSP = ["Active", "ResourcesAssigned"]
+ENR = ["Active", "ResourcesEnroute"]
+ONS = ["Active", "ResourcesOnscene"]
+UC = ["Active", "ResourcesOnscene", "FireUnderControl"]
+CLO = ["Closed"]
+
+# Priorities -> the common 0 (lowest) to 10 (highest) scale.
+[priority]
+P1 = 9
+P2 = 6
+P3 = 3
+
+# Unit type codes -> common unit types.
+[unit_type]
+ENG = "StructureFireEngineType1"
+TRK = "FireTruckLadder"
+BC = "CommandLevel3" # field supervisor, which is where a battalion chief falls
+MED = "GroundALSAmbulance"
+
+# Unit statuses -> whether the unit can be assigned, and what it is doing.
+[unit_status]
+DSP = { primary = "NotAvailable", secondary = ["Dispatched"] }
+ENR = { primary = "NotAvailable", secondary = ["EnRoute"] }
+ONS = { primary = "NotAvailable", secondary = ["OnScene"] }
+TXP = { primary = "NotAvailable", secondary = ["Transporting"] }
+HOSP = { primary = "NotAvailable", secondary = ["Hospital"] }
+CANC = { primary = "Available", secondary = ["InService", "AssignmentCancelled"] }
+CLR = { primary = "Available", secondary = ["InService", "Cleared"] }
+AVL = { primary = "Available", secondary = ["InService"] }
+
+# Disposition codes -> common disposition codes (APCO ANS 1.111.2-2018).
+[disposition]
+FIRE-OUT = "23"  # fire control or extinguishment
+CANC-ENR = "21"  # unit cancelled en route
