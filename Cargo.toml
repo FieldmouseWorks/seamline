@@ -7,6 +7,7 @@ members = [
   "crates/seamline-sim",
   "crates/seamline-ticketscad",
   "crates/seamline-convey",
+  "crates/seamline-board",
   "crates/seamline-cli",
 ]
 
@@ -52,6 +53,7 @@ seamline-map = { path = "crates/seamline-map" }
 seamline-sim = { path = "crates/seamline-sim" }
 seamline-ticketscad = { path = "crates/seamline-ticketscad" }
 seamline-convey = { path = "crates/seamline-convey" }
+seamline-board = { path = "crates/seamline-board" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -396,8 +396,10 @@ pub fn normalize_incident(
         }
     }
     if let Some(st) = state {
+        let mut truncated_count = 0usize;
         for note in st.notes.values() {
             if note.likely_truncated {
+                truncated_count += 1;
                 warnings.push(format!(
                     "note action #{} came from TicketsCAD webhook `note_preview` at 120 bytes \
                      and may be truncated; External API v1 provides no GET endpoint for notes",
@@ -424,6 +426,33 @@ pub fn normalize_incident(
                  note body and External API v1 has no GET /incident-actions endpoint)",
                 st.missing_text_note_count
             ));
+        }
+        if truncated_count > 0 || st.missing_text_note_count > 0 {
+            // NENA STA-021 NotesType has no structured truncation/completeness flag (G-43).
+            // Append an explicit, schema-valid advisory note without altering dispatcher text
+            // so downstream STA-024 consumers and boards can surface the warning.
+            let mut reasons = Vec::new();
+            if truncated_count > 0 {
+                reasons.push(format!(
+                    "{truncated_count} note(s) reached the source CAD API's 120-byte preview limit"
+                ));
+            }
+            if st.missing_text_note_count > 0 {
+                reasons.push(format!(
+                    "{} Web UI note event(s) arrived without note text",
+                    st.missing_text_note_count
+                ));
+            }
+            notes.push(SourceNote {
+                sequence: next_seq,
+                at: updated_at,
+                by: "seamline-adapter".to_owned(),
+                text: format!(
+                    "[INCOMPLETE NARRATIVE] Source CAD narrative may be incomplete: {}. \
+                     Verify full incident log in the originating CAD.",
+                    reasons.join("; ")
+                ),
+            });
         }
     }
 

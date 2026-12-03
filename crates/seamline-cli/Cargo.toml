@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+seamline-board.workspace = true
 seamline-check.workspace = true
 seamline-convey.workspace = true
 seamline-eido.workspace = true

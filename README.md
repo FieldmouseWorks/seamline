@@ -17,10 +17,11 @@ not exist.
 | `seamline-eido` | Typed EIDO profile, validated identifiers, RFC 5139/5491 2D & 3D PIDF-LO writer, and Chapter 3 code lists. |
 | `seamline-check` | Independent raw-JSON checker against NENA's schema and 28 rules from the standard's text, plus a 35-defect self-test covering every rule. |
 | `seamline-map` | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, and collision-checked EIDO adapter. |
-| `seamline-sim` | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`). |
-| `seamline-ticketscad` | Live adapter for unmodified TicketsCAD v4 (`X-Webhook-Signature-V2` verification, External API v1 client, state bridge, civic/datetime normalization). |
+| `seamline-sim` | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_incidents`). |
+| `seamline-ticketscad` | Live adapter for unmodified TicketsCAD v4 (`X-Webhook-Signature-V2` verification, External API v1 client, state bridge, civic/datetime normalization, incomplete-narrative advisories). |
 | `seamline-convey` | NENA-STA-024.1.1-2025 mTLS conveyance: WebSocket subscribe/notify (`emergency-ent1.1`/`1.0`), Retrieval Service (`/IncidentData/v1`), local replaceable test CA, and section 3.14 audit logging. |
-| `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`). |
+| `seamline-board` | View-only multi-agency CAD console subscribing to multiple STA-024 mTLS feeds with separate Holding/Active/Closed bands, common labels + optional local-code reveal, 30s stale-feed detection, and SSE live updates. |
+| `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`, `board`). |
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) holds the direction, the milestones and the decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) documents crate boundaries, CLI contracts and M2/M3 security boundaries.
@@ -90,18 +91,39 @@ cargo run -p seamline-cli -- convey publish --url https://localhost:18443 \
   --delay-ms 200 out/overpass/*.eido.json
 ```
 
+To launch the **view-only multi-agency shared incident board** (M3) in one
+command — spinning up two independent mTLS STA-024 feeds (Harlow County 911 +
+Pinecrest Metro 911 with ten-codes) and opening the CAD console on
+`http://127.0.0.1:18080`:
+
+```bash
+cargo run -p seamline-cli -- board demo
+# Optional: watch live stale-feed detection by dropping Pinecrest after 10s:
+cargo run -p seamline-cli -- board demo --drop-pinecrest-after 10
+```
+
+Or attach the board to existing external STA-024 mTLS notifiers:
+
+```bash
+cargo run -p seamline-cli -- board serve \
+  --bind 127.0.0.1:18080 \
+  --ca out/m2-pki/ca.pem --cert out/m2-pki/client.pem --key out/m2-pki/client.key \
+  --min-rate 10 --stale-after 30 \
+  --source "harlow=Harlow County 911=wss://localhost:18443/IncidentData/subscribe" \
+  --source "pinecrest=Pinecrest Metro 911=wss://localhost:18444/IncidentData/subscribe"
+```
+
 Both `seamline check` and `seamline demo` fail closed if NENA's schema file is
 missing; pass `--schema <path>` to point at a copy elsewhere, or `--no-schema`
 to explicitly run the rules alone. Schema-dependent tests (including STA-024
 WebSocket schema checks) also fail without fetched schemas unless waived on
 purpose with `SEAMLINE_SKIP_SCHEMA_TESTS=1`.
 
-M1 has proven live end-to-end EIDO generation from an unmodified external CAD
-(TicketsCAD v4 in rootless `podman`), and M2 has proven multi-process EIDO
-conveyance over mutual TLS using NENA-STA-024.1.1-2025. Every emitted and
-delivered EIDO passes NENA's OpenAPI schema, all 28 rules, and `xmllint`
-against the authoritative IETF/OGC PIDF-LO XSDs. M3 builds the view-only
-shared board on top of `seamline-convey`.
+M1 proved live EIDO generation from an unmodified external CAD (TicketsCAD v4
+in rootless `podman`), M2 proved multi-process EIDO conveyance over mutual TLS
+using NENA-STA-024.1.1-2025, and M3 proved the view-only multi-agency board
+consuming two independent mTLS STA-024 feeds with separate Holding/Active
+queues, incomplete-narrative warnings, and 30-second stale-feed detection.
 
 ## The mapping file
 

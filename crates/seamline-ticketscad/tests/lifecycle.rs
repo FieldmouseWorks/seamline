@@ -353,5 +353,14 @@ fn detects_truncated_preview_and_ui_missing_note_warnings() -> Result<(), Box<dy
 
     let eido = serde_json::to_value(to_eido(&norm.incident, &mapping)?)?;
     assert_all_rules_pass(&eido, "truncated-and-ui-note");
+    let notes = eido["notesComponent"]
+        .as_array()
+        .ok_or("missing notesComponent")?;
+    assert!(
+        notes.iter().any(|n| n["notesActionComments"]
+            .as_str()
+            .is_some_and(|s| s.contains("[INCOMPLETE NARRATIVE]") && s.contains("120-byte"))),
+        "expected schema-valid [INCOMPLETE NARRATIVE] advisory note in EIDO: {notes:?}"
+    );
     Ok(())
 }

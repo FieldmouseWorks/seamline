@@ -24,7 +24,7 @@ use hyper::server::conn::http1;
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tokio_rustls::TlsAcceptor;
 use tower::Service;
 use uuid::Uuid;
@@ -90,6 +90,7 @@ struct PeerIdentity(String);
 struct SharedState {
     store: IncidentStore,
     config: ServerConfig,
+    shutdown_rx: watch::Receiver<bool>,
 }
 
 /// Bound, ready-to-serve mTLS STA-024 server handle.
@@ -99,6 +100,7 @@ pub struct ConveyServer {
     tls_acceptor: TlsAcceptor,
     app: Router,
     store: IncidentStore,
+    shutdown_tx: watch::Sender<bool>,
 }
 
 impl ConveyServer {
@@ -117,9 +119,11 @@ impl ConveyServer {
             source,
         })?;
 
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let shared = Arc::new(SharedState {
             store: store.clone(),
             config,
+            shutdown_rx,
         });
 
         let app = Router::new()
@@ -141,6 +145,7 @@ impl ConveyServer {
             tls_acceptor,
             app,
             store,
+            shutdown_tx,
         })
     }
 
@@ -197,6 +202,7 @@ impl ConveyServer {
                 }
             }
         }
+        let _ = self.shutdown_tx.send(true);
         Ok(())
     }
 }
@@ -491,6 +497,7 @@ async fn handle_ws_session(socket: WebSocket, state: Arc<SharedState>, peer_id: 
 
     let (mut sender, mut receiver) = socket.split();
     let mut updates = state.store.subscribe_updates();
+    let mut shutdown_rx = state.shutdown_rx.clone();
     let mut subs: BTreeMap<String, ActiveSub> = BTreeMap::new();
     let mut pending_txs: BTreeMap<String, PendingTx> = BTreeMap::new();
     let mut had_any_subscription = false;
@@ -501,7 +508,31 @@ async fn handle_ws_session(socket: WebSocket, state: Arc<SharedState>, peer_id: 
     let mut close_reason = "normal closure".to_owned();
 
     loop {
+        if *shutdown_rx.borrow() {
+            close_code = 1001;
+            close_reason = "server shutting down".to_owned();
+            let _ = sender
+                .send(Message::Close(Some(CloseFrame {
+                    code: close_code,
+                    reason: close_reason.clone().into(),
+                })))
+                .await;
+            break;
+        }
         tokio::select! {
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    close_code = 1001;
+                    close_reason = "server shutting down".to_owned();
+                    let _ = sender
+                        .send(Message::Close(Some(CloseFrame {
+                            code: close_code,
+                            reason: close_reason.clone().into(),
+                        })))
+                        .await;
+                    break;
+                }
+            }
             incoming = receiver.next() => {
                 let Some(frame_res) = incoming else {
                     break;

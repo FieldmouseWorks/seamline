@@ -158,6 +158,47 @@ direction and goes in Decisions first.
   and view-only (no push write commands); no third-party commercial STA-024
   peer has been interoperability-tested yet.
 
+**M3: the view-only shared multi-agency board** (2026-12-03, pending owner sign-off).
+
+- Added `crates/seamline-board` and `seamline board (serve | demo)` subscribing
+  concurrently to multiple independent `NENA-STA-024.1.1-2025` mutual-TLS
+  notifiers (`emergency-ent1.1` / `1.0`) with automatic subscription renewal,
+  exponential-backoff reconnection, a 500ms pulse/staleness watchdog (default
+  **30s** silence threshold backed by 10s STA-024 `minRate` keep-alives),
+  server-side HTML stripping on untrusted EIDO notes (`G-19`), PIDF-LO civic &
+  2D/3D coordinate extraction, per-incident observed snapshot history (`G-23`),
+  and a zero-CDN dark-mode CAD console UI pushed over SSE (`/api/events`).
+- Implemented every M2 dispatcher requirement: separated **Holding / Pending**
+  and **Active** queue bands (plus a **Recently Closed** toggle), plain-English
+  NENA common labels by default with an on-demand **Show local codes** toggle,
+  the starting columns (Incident #, live Active timer, Beat, Type, Address,
+  City, plus Call Status vs. Assigned Units per `G-36`), never auto-merging
+  across separate CAD IDs (cross-linking only on exact NENA tracking ID), and
+  `INCOMPLETE NARRATIVE` badges fed by `[INCOMPLETE NARRATIVE]` advisory notes
+  emitted by `seamline-ticketscad` when notes are truncated or omitted (`G-30`,
+  `G-43`).
+- Hardened graceful shutdown in both `seamline-convey` (active WebSocket
+  sessions close cleanly with `1001`) and `seamline-board` (open browser SSE
+  streams terminate immediately on server shutdown).
+- Evidence: live multi-process proof (separate OS processes for Harlow County
+  911, Pinecrest Metro 911, and `seamline board serve`) plus `seamline board
+  demo --drop-pinecrest-after 2` converged Harlow (`STRF`/`MVAI`) and Pinecrest
+  ten-codes (`SIG-F`/`10-50I`/`10-97`) into common plain-English terms across
+  Holding, Active, and Closed bands; `TCAD-26-0005` surfaced
+  `narrative_incomplete = true`; `POST /api/state` returned `405 Method Not
+  Allowed`; killing Pinecrest flipped only Pinecrest to `disconnected` /
+  `is_stale = true` while preserving its 2 last-known calls and keeping Harlow
+  `live`; automated integration tests verified auto-reconnect healing back to
+  `live`; all 5 Pinecrest scenario stages pass NENA's pinned OpenAPI schema and
+  all 28 rules; full workspace passes **62/62** tests with zero Clippy warnings
+  (`-D warnings`).
+- Limits: in-memory board state only (a board restart rebuilds active calls
+  from each notifier's initial `"new"` snapshot, losing prior observed timeline
+  history); no map pin view yet; browser console binds HTTP on loopback by
+  default (TLS termination for remote browser consoles left to reverse proxy or
+  future hardening); tested against Seamline STA-024 notifiers with synthetic
+  agencies rather than live agency CAD feeds.
+
 ## Milestones
 
 Each milestone has one outcome, an exit test that is a command with an
@@ -235,26 +276,50 @@ delivered 11 streamed EIDOs + 1 retrieved EIDO (12 files total); all 12 passed
 bad subprotocol rejection, >64 KiB frame rejection, `minRate`/`maxRate`, `413`
 split, `406` on `qualFilter`, `501` on push write, expiry + socket close, and
 pinned `sta024-websocket.yaml` schema conformance).
-*Reflect before M3:*
-- Confirm moving straight to **M3 (the view-only shared multi-source incident
-  board)** subscribing over `seamline-convey` and showing incidents from at
-  least two different sources (e.g. TicketsCAD / Harlow + Pinecrest) in common
-  terms, with staleness detection (driven by STA-024 `minRate` heartbeats!) and
-  the incomplete-narrative badge from M1 (`G-30`).
+*Dispatcher Reflect judgement (2026-12-03):*
+- **Separate Holding vs. Active queues:** never lump Holding/Pending (unassigned)
+  and Active calls together in one list; keep Holding in its own band at the top,
+  Active below it, and Closed calls under a separate Recently Closed toggle.
+- **Common labels by default, local typecodes optional:** render NENA common
+  plain-English labels by default on the main row, with a toggle to reveal the
+  neighbor's local CAD typecode/status code when needed (and always in the detail
+  panel).
+- **30-second stale-feed threshold:** treat a source missing its pulse for 30s
+  (or dropping its WebSocket) as stale — keep last-known calls visible with an
+  unmistakable stale/feed-lost banner and timer rather than silently hiding or
+  freezing them.
+- **Never auto-guess merges:** keep one row per CAD incident (linking only on an
+  exact NENA tracking ID match) with Agency and Discipline (Police / Fire / EMS)
+  filters.
+- **Starting columns:** Incident #, Time Active, Beat, Type (common label +
+  optional local code), Address, City, plus Call Status vs. Assigned Units
+  (`G-36`) and Incomplete Narrative badge (`G-30`, `G-43`).
 *Not in this milestone:* push write commands (`requestForService`,
 `resourceMessage`, `requestAwareness`, `cancelRequest`), S/AL or ECRF
 discovery, DRM policy engine, the M3 web board.
 
-### M3. The board
+### M3. The board (built 2026-12-03, Reflect open)
 
-*Outcome:* a view-only page showing incidents from at least two sources in one
-format, updating as they change.
-*Proposed exit test:* both sources appear on one screen in common terms; when
-a source stops sending, the board shows its incidents as stale instead of
-silently freezing.
+*Outcome:* a strictly view-only browser console (`seamline board serve` and
+`seamline board demo`) subscribing to two or more independent `NENA-STA-024`
+mTLS notifiers, showing Holding and Active incidents in separate bands in common
+plain-English terms (with optional local-code reveal, Incident # / Active timer
+/ Beat / Type / Address / City columns, separate call status vs. assigned unit
+statuses, and incomplete-narrative badges), and flagging any source that misses
+its pulse past 30s (configurable) or disconnects as stale while preserving its
+last known calls.
+*Exit test (run 2026-12-03):* multi-process mTLS proof + `seamline board demo
+--drop-pinecrest-after 2` + `cargo test --workspace` (62/62 passing, 0 Clippy
+warnings) verified two independent STA-024 sources (Harlow County 911 /
+TicketsCAD + Pinecrest Metro 911 ten-codes) converging to common terms across
+separate Holding/Active/Closed bands, `INCOMPLETE NARRATIVE` badge delivery,
+`405` rejection on write methods, isolated stale-feed flagging with last-known
+calls preserved when one source stops, and automatic recovery to `LIVE` on
+restart.
 *Dispatcher questions:* does it show what you would need of a neighbor's
 active and holding incidents? What is missing?
-*Not in this milestone:* any control that changes an incident.
+*Not in this milestone:* any control that changes an incident, map view,
+push write commands.
 
 ### Later, unordered
 
@@ -298,6 +363,7 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Carry full narratives whenever available; show an explicit truncated/incomplete-narrative badge on the M3 board when an upstream CAD cannot supply full notes | [GAPS.md](GAPS.md), G-30 |
 | 2026-12-03 | Keep Seamline's current profile incident-scoped and record off-incident fleet unit readiness separately rather than conflating fleet status with incident lifecycle | [GAPS.md](GAPS.md), G-36 |
 | 2026-12-03 | Target `NENA-STA-024.1.1-2025` (`emergency-ent1.1` / `1.0` WebSocket subscribe/notify + `/IncidentData/v1` REST retrieval) over real mutual TLS with local replaceable PEM CA/certs; refuse `qualFilter` (`m4`/`expr`) with `406` and push write commands with `501` | [GAPS.md](GAPS.md), G-37–G-42 |
+| 2026-12-03 | Separate Holding vs. Active queue bands on the M3 board, default to NENA common plain-English labels (with optional local-code reveal), flag feeds stale after 30s missed pulse while preserving last-known calls, never auto-merge across CAD IDs, and signal incomplete narratives over STA-024 via `[INCOMPLETE NARRATIVE]` advisory notes | [GAPS.md](GAPS.md), G-43–G-44 |
 
 ## Open, and the owner's to decide
 

@@ -535,6 +535,253 @@ pub fn pinecrest_crash_snapshot(received: OffsetDateTime) -> SourceIncident {
     }
 }
 
+/// Two invented Pinecrest Metro 911 incidents using Pinecrest's completely
+/// different local ten-codes (`SIG-F`, `10-50I`, `10-76`, `10-97`, `HOLD`,
+/// `1A`), matching `fixtures/mappings/pinecrest-metro-911.toml`.
+///
+/// Returns `(holding_crash, active_fire_stages)` so a multi-agency board can
+/// display both a Holding/Pending call and a working Active call from a second
+/// independent CAD alongside Harlow County 911.
+pub fn pinecrest_incidents(
+    seed: u64,
+    received: OffsetDateTime,
+) -> (SourceIncident, Vec<SourceIncident>) {
+    let mut sequence = Sequence(seed.wrapping_add(701));
+    let crash_num = format!("P{}-{:06}", received.year(), 11203 + seed);
+    let fire_num = format!("P{}-{:06}", received.year(), 11200 + seed);
+    let after = |seq: &mut Sequence, from: OffsetDateTime, low: i64, high: i64| {
+        from + Duration::seconds(seq.between(low, high))
+    };
+
+    // 1. Holding / Pending injury crash waiting for Pinecrest units.
+    let holding_crash = SourceIncident {
+        incident_number: crash_num,
+        nature_code: "10-50I".to_owned(),
+        nature_text: "10-50 INJURY ACCIDENT".to_owned(),
+        priority: "1A".to_owned(),
+        status: "HOLD".to_owned(),
+        dispatch_group: Some("P-WEST".to_owned()),
+        address: Some(SourceAddress {
+            number: Some("1850".to_owned()),
+            prefix_direction: Some("West".to_owned()),
+            street: "Cedar Ridge".to_owned(),
+            street_type: Some("Boulevard".to_owned()),
+            city: "Pinecrest".to_owned(),
+            county: Some("Pinecrest".to_owned()),
+            state: "KS".to_owned(),
+            postal_code: Some("67410".to_owned()),
+            place_name: Some("Cedar Ridge Plaza".to_owned()),
+            ..SourceAddress::default()
+        }),
+        location_description: Some("Westbound lanes blocking turn lane".to_owned()),
+        cross_streets: vec![SourceAddress {
+            prefix_direction: Some("North".to_owned()),
+            street: "Alder".to_owned(),
+            street_type: Some("Avenue".to_owned()),
+            city: "Pinecrest".to_owned(),
+            county: Some("Pinecrest".to_owned()),
+            state: "KS".to_owned(),
+            ..SourceAddress::default()
+        }],
+        intersecting_streets: Vec::new(),
+        latitude: Some(38.5481),
+        longitude: Some(-98.1884),
+        altitude_meters: None,
+        coordinates_method: Some("GPS".to_owned()),
+        location_updated_at: Some(received),
+        location_updated_by: Some("PC14".to_owned()),
+        units: Vec::new(),
+        notes: vec![SourceNote {
+            sequence: 1,
+            at: received,
+            by: "PC14".to_owned(),
+            text: "Two-vehicle T-bone at plaza entrance, airbags deployed, driver complaining of neck pain. Holding for next available patrol and medic.".to_owned(),
+        }],
+        dispositions: Vec::new(),
+        created_at: received,
+        updated_at: received,
+        updated_by: "PC14".to_owned(),
+    };
+
+    // 2. Working commercial structure fire in Pinecrest (HOLD -> SENT -> ARR -> DONE).
+    let fire_open = received - Duration::seconds(sequence.between(240, 360));
+    let fire_sent = after(&mut sequence, fire_open, 35, 65);
+    let fire_arr = after(&mut sequence, fire_sent, 150, 220);
+    let fire_done = after(&mut sequence, fire_arr, 900, 1200);
+
+    let mk_fire = |status: &str,
+                   at: OffsetDateTime,
+                   units: Vec<SourceUnit>,
+                   notes: Vec<SourceNote>,
+                   dispositions: &[&str]| SourceIncident {
+        incident_number: fire_num.clone(),
+        nature_code: "SIG-F".to_owned(),
+        nature_text: "SIGNAL FIRE WORKING".to_owned(),
+        priority: "1A".to_owned(),
+        status: status.to_owned(),
+        dispatch_group: Some("BN-2".to_owned()),
+        address: Some(SourceAddress {
+            number: Some("712".to_owned()),
+            prefix_direction: Some("East".to_owned()),
+            street: "Timberline".to_owned(),
+            street_type: Some("Road".to_owned()),
+            city: "Pinecrest".to_owned(),
+            county: Some("Pinecrest".to_owned()),
+            state: "KS".to_owned(),
+            postal_code: Some("67410".to_owned()),
+            place_name: Some("Timberline Cold Storage".to_owned()),
+            ..SourceAddress::default()
+        }),
+        location_description: Some("Rear loading dock B".to_owned()),
+        cross_streets: vec![SourceAddress {
+            street: "Foundry".to_owned(),
+            street_type: Some("Way".to_owned()),
+            city: "Pinecrest".to_owned(),
+            county: Some("Pinecrest".to_owned()),
+            state: "KS".to_owned(),
+            ..SourceAddress::default()
+        }],
+        intersecting_streets: Vec::new(),
+        latitude: Some(38.5564),
+        longitude: Some(-98.1742),
+        altitude_meters: None,
+        coordinates_method: Some("Manual".to_owned()),
+        location_updated_at: Some(fire_open),
+        location_updated_by: Some("PC09".to_owned()),
+        units,
+        notes,
+        dispositions: dispositions.iter().map(|s| (*s).to_owned()).collect(),
+        created_at: fire_open,
+        updated_at: at,
+        updated_by: "PC09".to_owned(),
+    };
+
+    let note1 = SourceNote {
+        sequence: 1,
+        at: fire_open,
+        by: "PC09".to_owned(),
+        text: "Commercial waterflow alarm followed by employee call reporting black smoke from compressor room.".to_owned(),
+    };
+    let note2 = SourceNote {
+        sequence: 2,
+        at: fire_arr,
+        by: "PC09".to_owned(),
+        text: "E21 10-97 heavy smoke showing from dock B, stretching attack line; BC2 establishing Timberline Command.".to_owned(),
+    };
+    let note3 = SourceNote {
+        sequence: 3,
+        at: fire_done,
+        by: "PC09".to_owned(),
+        text: "Fire extinguished, overhaul complete, all Pinecrest units 10-8.".to_owned(),
+    };
+
+    let dispatched_units = vec![
+        SourceUnit {
+            id: "E21".to_owned(),
+            kind: "ENG1".to_owned(),
+            status: "10-51".to_owned(),
+            agency: "PF".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_sent,
+        },
+        SourceUnit {
+            id: "L21".to_owned(),
+            kind: "LAD".to_owned(),
+            status: "10-51".to_owned(),
+            agency: "PF".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_sent,
+        },
+        SourceUnit {
+            id: "BC2".to_owned(),
+            kind: "CHF".to_owned(),
+            status: "10-51".to_owned(),
+            agency: "PF".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_sent,
+        },
+        SourceUnit {
+            id: "M24".to_owned(),
+            kind: "ALS".to_owned(),
+            status: "10-51".to_owned(),
+            agency: "PM".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_sent,
+        },
+    ];
+
+    let on_scene_units = vec![
+        SourceUnit {
+            id: "E21".to_owned(),
+            kind: "ENG1".to_owned(),
+            status: "10-97".to_owned(),
+            agency: "PF".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_arr,
+        },
+        SourceUnit {
+            id: "L21".to_owned(),
+            kind: "LAD".to_owned(),
+            status: "10-76".to_owned(),
+            agency: "PF".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_sent + Duration::seconds(60),
+        },
+        SourceUnit {
+            id: "BC2".to_owned(),
+            kind: "CHF".to_owned(),
+            status: "10-97".to_owned(),
+            agency: "PF".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_arr,
+        },
+        SourceUnit {
+            id: "M24".to_owned(),
+            kind: "ALS".to_owned(),
+            status: "10-76".to_owned(),
+            agency: "PM".to_owned(),
+            dispatched_at: fire_sent,
+            status_at: fire_sent + Duration::seconds(75),
+        },
+    ];
+
+    let cleared_units = on_scene_units
+        .iter()
+        .map(|u| SourceUnit {
+            status: "10-8".to_owned(),
+            status_at: fire_done,
+            ..u.clone()
+        })
+        .collect();
+
+    let fire_stages = vec![
+        mk_fire("HOLD", fire_open, Vec::new(), vec![note1.clone()], &[]),
+        mk_fire(
+            "SENT",
+            fire_sent,
+            dispatched_units,
+            vec![note1.clone()],
+            &[],
+        ),
+        mk_fire(
+            "ARR",
+            fire_arr,
+            on_scene_units,
+            vec![note1.clone(), note2.clone()],
+            &[],
+        ),
+        mk_fire(
+            "DONE",
+            fire_done,
+            cleared_units,
+            vec![note1, note2, note3],
+            &["EXT"],
+        ),
+    ];
+
+    (holding_crash, fire_stages)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

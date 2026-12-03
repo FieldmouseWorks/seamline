@@ -1,5 +1,6 @@
 //! `seamline`: simulate a CAD feed, convert it to EIDO, check the result.
 
+mod board;
 mod convey;
 
 use std::net::SocketAddr;
@@ -147,6 +148,11 @@ enum Command {
     Convey {
         #[command(subcommand)]
         action: convey::ConveyAction,
+    },
+    /// Run the view-only multi-agency shared incident board
+    Board {
+        #[command(subcommand)]
+        action: board::BoardAction,
     },
 }
 
@@ -568,6 +574,7 @@ fn run(cli: Cli) -> Result<bool> {
         Command::Codes { registry, filter } => run_codes(registry.as_deref(), filter.as_deref()),
         Command::Ticketscad { action } => run_ticketscad(action),
         Command::Convey { action } => convey::run_convey(action),
+        Command::Board { action } => board::run_board(action),
     }
 }
 

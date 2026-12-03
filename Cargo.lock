@@ -1887,6 +1887,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "seamline-board"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "reqwest",
+ "roxmltree",
+ "seamline-check",
+ "seamline-convey",
+ "seamline-eido",
+ "seamline-map",
+ "seamline-sim",
+ "seamline-ticketscad",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "seamline-check"
 version = "0.1.0"
 dependencies = [
@@ -1907,6 +1929,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "seamline-board",
  "seamline-check",
  "seamline-convey",
  "seamline-eido",

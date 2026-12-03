@@ -519,6 +519,33 @@ headroom on notifications); and split batched notifications into single-EIDO
 `event` frames both proactively when a batch would exceed the frame cap and
 reactively on subscriber `413`.
 
+## View-only shared board (M3)
+
+**G-43. `NotesType` has no structured completeness or truncation field.**
+When an upstream CAD adapter knows a narrative may be incomplete — such as
+TicketsCAD v4 truncating `note_preview` at 120 bytes or omitting Web UI note
+bodies (`G-30`) — STA-021 `NotesType` (`notesActionComments` + `agentReference`)
+has no boolean or metadata field to carry that fidelity warning across standard
+STA-024 conveyance.
+*Choice:* never alter or invent dispatcher narrative text; when an adapter
+detects truncation or omitted note text, append a schema-valid advisory note
+prefixed with `[INCOMPLETE NARRATIVE]` so *any* receiving EIDO viewer shows the
+warning in plain English, and `seamline-board` detects the prefix to light up an
+explicit `INCOMPLETE NARRATIVE` badge on both the queue row and the detail
+narrative panel.
+
+**G-44. STA-024 `minRate` pulse proves transport liveness, not upstream CAD liveness.**
+A neighboring center's STA-024 notifier can continue sending empty `minRate`
+keep-alives even if the adapter between its CAD and the notifier has stopped
+pushing incident updates.
+*Choice:* `seamline-board` defaults to a 30-second staleness window (dispatcher
+judgement, 2026-12-03) driven by STA-024 `minRate` heartbeats (subscribing at
+10s by default), keeps the last-known incidents visible with a loud
+`STALE` / `FEED LOST` banner and row styling whenever a feed misses its pulse
+or disconnects, *and* separately displays each incident's own EIDO
+`lastUpdateTimeStamp` age so dispatchers can spot both transport drops and
+quiet incidents.
+
 ## Not built yet, and where it attaches
 
 **G-18. Outside the current profile.**

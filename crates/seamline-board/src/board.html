@@ -1,0 +1,1484 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seamline — Shared Incident Board (View-Only)</title>
+<style>
+  :root {
+    --bg: #0b1017;
+    --panel: #121923;
+    --panel-alt: #16202d;
+    --row-hover: #1b2838;
+    --row-selected: #1f334a;
+    --border: #253447;
+    --border-strong: #344861;
+    --ink: #e8eef5;
+    --ink-dim: #92a6bc;
+    --ink-muted: #667b92;
+    --live: #22c55e;
+    --holding: #f59e0b;
+    --active: #38bdf8;
+    --danger: #ef4444;
+    --warn-bg: #2c200d;
+    --warn-border: #b45309;
+    --danger-bg: #2d1216;
+    --danger-border: #b91c1c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.4;
+    height: 100%;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  /* Top console header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .badge-readonly {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background: #102636;
+    color: var(--active);
+    border: 1px solid #1e4b68;
+  }
+
+  .sse-status {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+  }
+
+  .clocks {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+
+  .clock-primary {
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  /* Source health strip */
+  .feeds-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 16px;
+    background: #0e151f;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .feed-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    min-width: 220px;
+  }
+
+  .feed-pill.is-live { border-left: 3px solid var(--live); }
+  .feed-pill.is-stale {
+    border-left: 3px solid var(--holding);
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+  }
+  .feed-pill.is-disconnected {
+    border-left: 3px solid var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+  .feed-pill.is-connecting { border-left: 3px solid var(--ink-muted); }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot.live { background: var(--live); box-shadow: 0 0 6px rgba(34, 197, 94, 0.7); }
+  .dot.stale { background: var(--holding); animation: pulse-warn 1.2s infinite; }
+  .dot.disconnected { background: var(--danger); animation: pulse-warn 0.9s infinite; }
+  .dot.connecting { background: var(--ink-muted); }
+
+  @keyframes pulse-warn {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .feed-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .feed-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .feed-name {
+    font-weight: 600;
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .feed-state-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 1px 5px;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+  .feed-state-tag.live { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+  .feed-state-tag.stale { background: rgba(245, 158, 11, 0.25); color: #fcd34d; }
+  .feed-state-tag.disconnected { background: rgba(239, 68, 68, 0.28); color: #fca5a5; }
+  .feed-state-tag.connecting { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+
+  .feed-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Stale banner */
+  .stale-banner {
+    display: none;
+    padding: 10px 16px;
+    background: var(--danger-bg);
+    border-bottom: 2px solid var(--danger);
+    color: #fecaca;
+    font-size: 13px;
+  }
+
+  .stale-banner.visible { display: block; }
+  .stale-banner strong { color: #ffffff; letter-spacing: 0.03em; }
+  .stale-banner ul { margin: 4px 0 0 18px; padding: 0; }
+  .stale-banner li { margin: 2px 0; font-family: var(--mono); font-size: 12px; }
+
+  /* Controls / filter bar */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 8px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .btn-group {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .filter-btn {
+    background: var(--panel-alt);
+    color: var(--ink-dim);
+    border: 0;
+    border-right: 1px solid var(--border);
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .filter-btn:last-child { border-right: 0; }
+  .filter-btn:hover { background: var(--row-hover); color: var(--ink); }
+  .filter-btn.active {
+    background: #1e3a5f;
+    color: #ffffff;
+  }
+
+  .search-input {
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+    min-width: 230px;
+    flex: 1 1 230px;
+    max-width: 360px;
+  }
+  .search-input:focus {
+    outline: 1px solid var(--active);
+    border-color: var(--active);
+  }
+
+  .toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-dim);
+    cursor: pointer;
+    user-select: none;
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+  }
+  .toggle-label:hover { color: var(--ink); border-color: var(--border-strong); }
+  .toggle-label input { accent-color: var(--active); margin: 0; }
+
+  /* Workspace split: queue left, detail drawer right */
+  .workspace {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .queues {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .band {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .band.holding { border-top: 3px solid var(--holding); }
+  .band.active { border-top: 3px solid var(--active); }
+  .band.closed { border-top: 3px solid var(--ink-muted); }
+
+  .band-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 12px;
+    background: var(--panel-alt);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .band-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .band.holding .band-title { color: #fcd34d; }
+  .band.active .band-title { color: #7dd3fc; }
+  .band.closed .band-title { color: var(--ink-dim); }
+
+  .count-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--ink);
+  }
+
+  .band-hint {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  thead th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    padding: 6px 10px;
+    background: #101722;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tbody tr {
+    border-bottom: 1px solid #1d2938;
+    cursor: pointer;
+    transition: background 0.08s;
+  }
+  tbody tr:last-child { border-bottom: 0; }
+  tbody tr:hover { background: var(--row-hover); }
+  tbody tr.selected { background: var(--row-selected); }
+
+  tbody tr.row-stale {
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(239, 68, 68, 0.07),
+      rgba(239, 68, 68, 0.07) 8px,
+      rgba(15, 23, 34, 0.4) 8px,
+      rgba(15, 23, 34, 0.4) 16px
+    );
+  }
+  tbody tr.row-stale td:first-child {
+    box-shadow: inset 3px 0 0 var(--danger);
+  }
+  tbody tr.row-stale:hover {
+    background: rgba(239, 68, 68, 0.16);
+  }
+
+  td {
+    padding: 8px 10px;
+    vertical-align: top;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .col-inc { width: 14%; }
+  .col-age { width: 9%; }
+  .col-beat { width: 9%; }
+  .col-type { width: 20%; }
+  .col-addr { width: 19%; }
+  .col-city { width: 10%; }
+  .col-units { width: 19%; }
+
+  .inc-num {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .subline {
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mono-cell {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+  }
+
+  .age-text {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 3px;
+    margin-right: 4px;
+    margin-top: 2px;
+    vertical-align: middle;
+  }
+
+  .tag-pri-high { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+  .tag-pri-med { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+  .tag-pri-low { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+  .tag-local { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid var(--border-strong); }
+  .tag-incomplete { background: rgba(245, 158, 11, 0.26); color: #fde68a; border: 1px solid #d97706; }
+  .tag-stale { background: rgba(239, 68, 68, 0.28); color: #fecaca; border: 1px solid var(--danger); }
+  .tag-shared { background: rgba(56, 189, 248, 0.2); color: #bae6fd; border: 1px solid #0284c7; }
+  .tag-disc-fire { background: rgba(239, 68, 68, 0.16); color: #fda4af; }
+  .tag-disc-ems { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+  .tag-disc-police { background: rgba(129, 140, 248, 0.2); color: #c7d2fe; }
+
+  .type-main {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .call-status-pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .call-status-holding { background: rgba(245, 158, 11, 0.24); color: #fde68a; border: 1px solid #b45309; }
+  .call-status-active { background: rgba(56, 189, 248, 0.18); color: #bae6fd; border: 1px solid #0369a1; }
+  .call-status-closed { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border: 1px solid #475569; }
+
+  .unit-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .unit-chip {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--border-strong);
+    background: #0f1722;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .unit-chip.ons { border-color: #22c55e; color: #bbf7d0; }
+  .unit-chip.enr { border-color: #38bdf8; color: #bae6fd; }
+  .unit-chip.dsp { border-color: #f59e0b; color: #fde68a; }
+  .unit-chip.txp { border-color: #a78bfa; color: #ddd6fe; }
+  .unit-chip.clr { border-color: #475569; color: #94a3b8; opacity: 0.72; }
+
+  .empty-row {
+    padding: 14px 12px;
+    color: var(--ink-muted);
+    font-style: italic;
+    font-size: 12.5px;
+  }
+
+  /* Detail drawer */
+  .drawer {
+    width: 460px;
+    max-width: 46vw;
+    background: var(--panel);
+    border-left: 1px solid var(--border-strong);
+    display: none;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .drawer.open { display: flex; }
+
+  .drawer-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--panel-alt);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .drawer-head h2 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 16px;
+  }
+
+  .close-btn {
+    background: transparent;
+    color: var(--ink-dim);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 3px 9px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .close-btn:hover { color: var(--ink); background: var(--row-hover); }
+
+  .drawer-body {
+    padding: 12px 14px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card {
+    background: #0f1620;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+  }
+
+  .card h3 {
+    margin: 0 0 8px 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--ink-muted);
+  }
+
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 115px 1fr;
+    gap: 5px 10px;
+    font-size: 12.5px;
+  }
+
+  .kv-k {
+    color: var(--ink-muted);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .kv-v {
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .alert-box {
+    padding: 9px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+  .alert-box.warn {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: #fde68a;
+  }
+  .alert-box.danger {
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: #fecaca;
+  }
+
+  .unit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .unit-table th {
+    background: transparent;
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  .unit-table td {
+    padding: 5px 6px;
+    border-top: 1px solid #1d2938;
+  }
+
+  .note-item {
+    padding: 7px 0;
+    border-top: 1px solid #1d2938;
+  }
+  .note-item:first-of-type { border-top: 0; padding-top: 0; }
+  .note-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-bottom: 2px;
+  }
+  .note-text {
+    white-space: pre-wrap;
+    color: var(--ink);
+    font-size: 12.5px;
+  }
+  .note-item.advisory {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: 3px;
+    padding: 6px 8px;
+    margin-top: 4px;
+  }
+  .note-item.advisory .note-text { color: #fde68a; }
+
+  .timeline-item {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 0;
+    border-top: 1px solid #1d2938;
+    color: var(--ink-dim);
+  }
+  .timeline-item:first-of-type { border-top: 0; }
+
+  .raw-pre {
+    margin: 8px 0 0;
+    padding: 8px;
+    background: #080c12;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #a5c0db;
+    max-height: 280px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .raw-btn {
+    background: var(--panel-alt);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 4px 9px;
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .raw-btn:hover { background: var(--row-hover); }
+
+  @media (max-width: 1080px) {
+    .drawer {
+      position: fixed;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 92vw;
+      max-width: 480px;
+      z-index: 20;
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.65);
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>Seamline</h1>
+      <span class="badge-readonly">VIEW-ONLY · NENA EIDO</span>
+      <span id="sseStatus" class="sse-status">connecting stream...</span>
+    </div>
+    <div class="clocks">
+      <span id="clockLocal" class="clock-primary">--:--:--</span>
+      <span id="clockUtc">--:--:--Z</span>
+    </div>
+  </header>
+
+  <section id="feedsBar" class="feeds-bar" aria-label="Connected agency feeds"></section>
+
+  <section id="staleBanner" class="stale-banner" role="alert">
+    <strong>FEED STALE / LOST — VERIFY BY PHONE OR RADIO:</strong>
+    Last known calls from the affected agency remain displayed below rather than disappearing silently.
+    <ul id="staleList"></ul>
+  </section>
+
+  <section class="controls" aria-label="Queue filters">
+    <div id="discFilters" class="btn-group" role="group" aria-label="Discipline filter">
+      <button type="button" class="filter-btn active" data-disc="ALL">All</button>
+      <button type="button" class="filter-btn" data-disc="Fire">Fire</button>
+      <button type="button" class="filter-btn" data-disc="EMS">EMS</button>
+      <button type="button" class="filter-btn" data-disc="Police">Police</button>
+    </div>
+
+    <div id="sourceFilters" class="btn-group" role="group" aria-label="Source agency filter"></div>
+
+    <input id="searchBox" class="search-input" type="search" placeholder="Filter incident #, beat, address, city, unit... (/)">
+
+    <label class="toggle-label" title="Show each neighbor agency's raw local CAD codes beside the NENA common labels (shortcut: L)">
+      <input id="toggleLocalCodes" type="checkbox">
+      <span>Show local codes</span>
+    </label>
+
+    <label class="toggle-label" title="Show recently closed calls in a separate band below Active (shortcut: C)">
+      <input id="toggleClosed" type="checkbox">
+      <span id="closedToggleText">Recently Closed (0)</span>
+    </label>
+  </section>
+
+  <main class="workspace">
+    <div class="queues">
+      <section class="band holding" aria-label="Holding incidents">
+        <div class="band-header">
+          <div class="band-title">
+            <span>Holding / Pending</span>
+            <span id="holdingCount" class="count-pill">0</span>
+          </div>
+          <span class="band-hint">Unassigned calls waiting for resources</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th class="col-inc">Incident #</th>
+              <th class="col-age">Active</th>
+              <th class="col-beat">Beat</th>
+              <th class="col-type">Type</th>
+              <th class="col-addr">Address</th>
+              <th class="col-city">City</th>
+              <th class="col-units">Call Status &amp; Units</th>
+            </tr>
+          </thead>
+          <tbody id="holdingBody"></tbody>
+        </table>
+      </section>
+
+      <section class="band active" aria-label="Active incidents">
+        <div class="band-header">
+          <div class="band-title">
+            <span>Active</span>
+            <span id="activeCount" class="count-pill">0</span>
+          </div>
+          <span class="band-hint">Dispatched / working calls · sorted by priority then age</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th class="col-inc">Incident #</th>
+              <th class="col-age">Active</th>
+              <th class="col-beat">Beat</th>
+              <th class="col-type">Type</th>
+              <th class="col-addr">Address</th>
+              <th class="col-city">City</th>
+              <th class="col-units">Call Status &amp; Units</th>
+            </tr>
+          </thead>
+          <tbody id="activeBody"></tbody>
+        </table>
+      </section>
+
+      <section id="closedBand" class="band closed" aria-label="Recently closed incidents" style="display:none">
+        <div class="band-header">
+          <div class="band-title">
+            <span>Recently Closed</span>
+            <span id="closedCount" class="count-pill">0</span>
+          </div>
+          <span class="band-hint">Kept visible for case numbers &amp; final notes</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th class="col-inc">Incident #</th>
+              <th class="col-age">Active</th>
+              <th class="col-beat">Beat</th>
+              <th class="col-type">Type</th>
+              <th class="col-addr">Address</th>
+              <th class="col-city">City</th>
+              <th class="col-units">Status &amp; Disposition</th>
+            </tr>
+          </thead>
+          <tbody id="closedBody"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <aside id="detailDrawer" class="drawer" aria-label="Incident details">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawerTitle">Incident</h2>
+          <div id="drawerSub" class="subline"></div>
+        </div>
+        <button id="drawerClose" type="button" class="close-btn">Close (Esc)</button>
+      </div>
+      <div id="drawerBody" class="drawer-body"></div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function() {
+  "use strict";
+
+  const state = {
+    snapshot: null,
+    clockSkewMs: 0,
+    disc: "ALL",
+    source: "ALL",
+    query: "",
+    showLocal: false,
+    showClosed: false,
+    selectedKey: null,
+    rawOpenKey: null,
+    rawCache: new Map(),
+  };
+
+  const els = {
+    sseStatus: document.getElementById("sseStatus"),
+    clockLocal: document.getElementById("clockLocal"),
+    clockUtc: document.getElementById("clockUtc"),
+    feedsBar: document.getElementById("feedsBar"),
+    staleBanner: document.getElementById("staleBanner"),
+    staleList: document.getElementById("staleList"),
+    discFilters: document.getElementById("discFilters"),
+    sourceFilters: document.getElementById("sourceFilters"),
+    searchBox: document.getElementById("searchBox"),
+    toggleLocalCodes: document.getElementById("toggleLocalCodes"),
+    toggleClosed: document.getElementById("toggleClosed"),
+    closedToggleText: document.getElementById("closedToggleText"),
+    holdingCount: document.getElementById("holdingCount"),
+    activeCount: document.getElementById("activeCount"),
+    closedCount: document.getElementById("closedCount"),
+    holdingBody: document.getElementById("holdingBody"),
+    activeBody: document.getElementById("activeBody"),
+    closedBody: document.getElementById("closedBody"),
+    closedBand: document.getElementById("closedBand"),
+    detailDrawer: document.getElementById("detailDrawer"),
+    drawerTitle: document.getElementById("drawerTitle"),
+    drawerSub: document.getElementById("drawerSub"),
+    drawerBody: document.getElementById("drawerBody"),
+    drawerClose: document.getElementById("drawerClose"),
+  };
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function serverNowMs() {
+    return Date.now() + state.clockSkewMs;
+  }
+
+  function formatDuration(secs) {
+    const s = Math.max(0, Math.floor(secs));
+    const days = Math.floor(s / 86400);
+    const hrs = Math.floor((s % 86400) / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    if (days > 0) return days + "d " + pad(hrs) + "h";
+    if (hrs > 0) return pad(hrs) + ":" + pad(mins) + ":" + pad(rem);
+    return pad(mins) + ":" + pad(rem);
+  }
+
+  function formatAgo(ms) {
+    if (!ms) return "never";
+    const diffSec = Math.max(0, Math.floor((serverNowMs() - ms) / 1000));
+    if (diffSec < 60) return diffSec + "s ago";
+    if (diffSec < 3600) return Math.floor(diffSec / 60) + "m " + (diffSec % 60) + "s ago";
+    return formatDuration(diffSec) + " ago";
+  }
+
+  function formatTimeShort(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function incKey(inc) {
+    return inc.source_id + "::" + inc.tracking_id;
+  }
+
+  function updateClocks() {
+    const now = new Date();
+    els.clockLocal.textContent = now.toLocaleTimeString([], {
+      hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }) + " LOC";
+    els.clockUtc.textContent = now.toISOString().slice(11, 19) + "Z";
+
+    // Tick live elapsed timers & pulse ages without full DOM rebuild.
+    const nowMs = serverNowMs();
+    document.querySelectorAll("[data-opened-ms]").forEach((node) => {
+      const opened = Number(node.getAttribute("data-opened-ms"));
+      if (opened > 0) {
+        node.textContent = formatDuration((nowMs - opened) / 1000);
+      }
+    });
+    document.querySelectorAll("[data-pulse-ms]").forEach((node) => {
+      const pulse = Number(node.getAttribute("data-pulse-ms"));
+      const prefix = node.getAttribute("data-pulse-prefix") || "pulse ";
+      node.textContent = pulse > 0 ? prefix + formatAgo(pulse) : prefix + "waiting";
+    });
+  }
+
+  function renderFeeds(snap) {
+    clear(els.feedsBar);
+    clear(els.staleList);
+    const staleFeeds = [];
+
+    for (const f of snap.feeds) {
+      const pill = el("div", "feed-pill is-" + f.status);
+      pill.appendChild(el("span", "dot " + f.status));
+
+      const meta = el("div", "feed-meta");
+      const titleRow = el("div", "feed-title-row");
+      titleRow.appendChild(el("span", "feed-name", f.name));
+
+      const statusText = f.status === "disconnected" ? "FEED LOST" : f.status.toUpperCase();
+      titleRow.appendChild(el("span", "feed-state-tag " + f.status, statusText));
+      meta.appendChild(titleRow);
+
+      const sub = el("div", "feed-sub");
+      const pulseSpan = el("span");
+      if (f.last_pulse_ms) {
+        pulseSpan.setAttribute("data-pulse-ms", String(f.last_pulse_ms));
+        pulseSpan.setAttribute("data-pulse-prefix", "pulse ");
+        pulseSpan.textContent = "pulse " + formatAgo(f.last_pulse_ms);
+      } else {
+        pulseSpan.textContent = "no pulse yet";
+      }
+      sub.appendChild(pulseSpan);
+      sub.appendChild(document.createTextNode(
+        " · " + f.holding_count + " hold / " + f.active_count + " act"
+      ));
+      if (f.negotiated_protocol) {
+        sub.appendChild(document.createTextNode(" · " + f.negotiated_protocol));
+      }
+      meta.appendChild(sub);
+
+      pill.appendChild(meta);
+      els.feedsBar.appendChild(pill);
+
+      if (f.is_stale) {
+        staleFeeds.push(f);
+      }
+    }
+
+    if (staleFeeds.length > 0) {
+      for (const f of staleFeeds) {
+        const reason = f.status === "disconnected"
+          ? "CONNECTION LOST" + (f.last_error ? " (" + f.last_error + ")" : "")
+          : "MISSED PULSE > " + f.stale_after_secs + "s";
+        const ago = f.last_pulse_ms ? "last pulse " + formatAgo(f.last_pulse_ms) : "never pulsed";
+        els.staleList.appendChild(el("li", "", f.name + ": " + reason + " · " + ago));
+      }
+      els.staleBanner.classList.add("visible");
+    } else {
+      els.staleBanner.classList.remove("visible");
+    }
+
+    // Source filter buttons
+    clear(els.sourceFilters);
+    const allBtn = el("button", "filter-btn" + (state.source === "ALL" ? " active" : ""), "All Feeds");
+    allBtn.type = "button";
+    allBtn.addEventListener("click", () => { state.source = "ALL"; renderAll(); });
+    els.sourceFilters.appendChild(allBtn);
+
+    for (const f of snap.feeds) {
+      const btn = el("button", "filter-btn" + (state.source === f.id ? " active" : ""), f.name);
+      btn.type = "button";
+      btn.addEventListener("click", () => { state.source = f.id; renderAll(); });
+      els.sourceFilters.appendChild(btn);
+    }
+  }
+
+  function matchesFilters(inc) {
+    if (state.source !== "ALL" && inc.source_id !== state.source) return false;
+    if (state.disc !== "ALL" && !(inc.disciplines || []).includes(state.disc)) return false;
+    if (state.query) {
+      const q = state.query.toLowerCase();
+      const hay = [
+        inc.incident_number,
+        inc.source_name,
+        inc.beat || "",
+        inc.type_common_label,
+        inc.type_common_code,
+        inc.type_local_code || "",
+        inc.type_local_text || "",
+        inc.location.address_line,
+        inc.location.city,
+        inc.location.place_name || "",
+        inc.status_label,
+        ...(inc.units || []).map((u) => u.radio_name + " " + u.status_label + " " + (u.local_statuses || []).join(" ")),
+        ...(inc.notes || []).map((n) => n.text),
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function priorityTag(inc) {
+    if (inc.priority_common === null || inc.priority_common === undefined) return null;
+    const p = inc.priority_common;
+    const cls = p >= 8 ? "tag-pri-high" : (p >= 4 ? "tag-pri-med" : "tag-pri-low");
+    let text = "P" + p;
+    if (state.showLocal && inc.priority_local) text += "/" + inc.priority_local;
+    return el("span", "tag " + cls, text);
+  }
+
+  function unitChipClass(shortCode, isCleared) {
+    if (isCleared) return "unit-chip clr";
+    switch (shortCode) {
+      case "ONS": return "unit-chip ons";
+      case "ENR": return "unit-chip enr";
+      case "DSP": case "ACK": return "unit-chip dsp";
+      case "TXP": case "HOSP": return "unit-chip txp";
+      default: return "unit-chip";
+    }
+  }
+
+  function buildRow(inc) {
+    const key = incKey(inc);
+    const tr = el("tr",
+      (inc.feed_stale ? "row-stale " : "") + (state.selectedKey === key ? "selected" : "")
+    );
+    tr.addEventListener("click", () => {
+      state.selectedKey = key;
+      renderAll();
+    });
+
+    // 1. Incident # + Agency + Shared ID
+    const tdInc = el("td", "col-inc");
+    tdInc.appendChild(el("div", "inc-num", inc.incident_number));
+    tdInc.appendChild(el("div", "subline", inc.source_name));
+    if (inc.shared_with_sources && inc.shared_with_sources.length > 0) {
+      tdInc.appendChild(el("span", "tag tag-shared", "SHARED ID"));
+    }
+    tr.appendChild(tdInc);
+
+    // 2. Time Active
+    const tdAge = el("td", "col-age");
+    const ageEl = el("div", "age-text");
+    const baseMs = inc.opened_at_ms || inc.first_seen_ms;
+    if (inc.bucket === "closed" && inc.opened_at_ms && inc.last_update_ms) {
+      ageEl.textContent = formatDuration((inc.last_update_ms - inc.opened_at_ms) / 1000);
+    } else if (baseMs) {
+      ageEl.setAttribute("data-opened-ms", String(baseMs));
+      ageEl.textContent = formatDuration((serverNowMs() - baseMs) / 1000);
+    } else {
+      ageEl.textContent = "—";
+    }
+    tdAge.appendChild(ageEl);
+    if (inc.feed_stale) {
+      tdAge.appendChild(el("span", "tag tag-stale",
+        inc.feed_status === "disconnected" ? "FEED LOST" : "STALE"
+      ));
+    }
+    tr.appendChild(tdAge);
+
+    // 3. Beat
+    const tdBeat = el("td", "col-beat mono-cell", inc.beat || "—");
+    tr.appendChild(tdBeat);
+
+    // 4. Type (common label by default, optional local code, incomplete narrative badge)
+    const tdType = el("td", "col-type");
+    const typeLine = el("div");
+    const pTag = priorityTag(inc);
+    if (pTag) typeLine.appendChild(pTag);
+    typeLine.appendChild(el("span", "type-main", inc.type_common_label));
+    tdType.appendChild(typeLine);
+
+    if (state.showLocal && (inc.type_local_code || inc.type_common_code)) {
+      const localLabel = inc.type_local_code
+        ? inc.type_local_code + " · NENA:" + inc.type_common_code
+        : "NENA:" + inc.type_common_code;
+      tdType.appendChild(el("span", "tag tag-local", localLabel));
+    }
+    if (inc.narrative_incomplete) {
+      tdType.appendChild(el("span", "tag tag-incomplete", "INCOMPLETE NARRATIVE"));
+    }
+    for (const d of (inc.disciplines || [])) {
+      tdType.appendChild(el("span", "tag tag-disc-" + d.toLowerCase(), d));
+    }
+    tr.appendChild(tdType);
+
+    // 5. Address (+ cross / place subline)
+    const tdAddr = el("td", "col-addr");
+    tdAddr.appendChild(el("div", "", inc.location.address_line));
+    const subParts = [];
+    if (inc.location.place_name) subParts.push(inc.location.place_name);
+    if (inc.location.cross_streets && inc.location.cross_streets.length > 0) {
+      subParts.push("x " + inc.location.cross_streets.join(" / "));
+    }
+    if (subParts.length > 0) {
+      tdAddr.appendChild(el("div", "subline", subParts.join(" · ")));
+    }
+    tr.appendChild(tdAddr);
+
+    // 6. City
+    const tdCity = el("td", "col-city", inc.location.city || "—");
+    tr.appendChild(tdCity);
+
+    // 7. Call Status vs Assigned Units (G-36)
+    const tdUnits = el("td", "col-units");
+    const statusCls = inc.bucket === "holding"
+      ? "call-status-holding"
+      : (inc.bucket === "closed" ? "call-status-closed" : "call-status-active");
+    let statusText = inc.status_label;
+    if (state.showLocal && inc.status_local && inc.status_local.length > 0) {
+      statusText += " (" + inc.status_local.join("/") + ")";
+    }
+    tdUnits.appendChild(el("span", "call-status-pill " + statusCls, statusText));
+
+    if (inc.bucket === "closed" && inc.dispositions && inc.dispositions.length > 0) {
+      tdUnits.appendChild(el("div", "subline",
+        inc.dispositions.map((d) => d.label).join(", ")
+      ));
+    } else if (inc.units && inc.units.length > 0) {
+      const chips = el("div", "unit-chips");
+      for (const u of inc.units) {
+        let label = u.radio_name + " " + u.status_short;
+        if (state.showLocal && u.local_statuses && u.local_statuses.length > 0) {
+          label += "[" + u.local_statuses[0] + "]";
+        }
+        const chip = el("span", unitChipClass(u.status_short, u.is_cleared), label);
+        chip.title = u.radio_name + " (" + u.common_type_label + ") — " + u.status_label;
+        chips.appendChild(chip);
+      }
+      tdUnits.appendChild(chips);
+    } else if (inc.bucket === "holding") {
+      tdUnits.appendChild(el("div", "subline", "No units assigned"));
+    }
+    tr.appendChild(tdUnits);
+
+    return tr;
+  }
+
+  function renderBand(tbody, list, emptyMsg) {
+    clear(tbody);
+    if (list.length === 0) {
+      const tr = el("tr");
+      const td = el("td", "empty-row", emptyMsg);
+      td.colSpan = 7;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const inc of list) {
+      tbody.appendChild(buildRow(inc));
+    }
+  }
+
+  function addKv(grid, k, v) {
+    grid.appendChild(el("div", "kv-k", k));
+    grid.appendChild(el("div", "kv-v", v));
+  }
+
+  function renderDrawer(snap) {
+    if (!state.selectedKey) {
+      els.detailDrawer.classList.remove("open");
+      return;
+    }
+    const inc = snap.incidents.find((x) => incKey(x) === state.selectedKey);
+    if (!inc) {
+      els.detailDrawer.classList.remove("open");
+      return;
+    }
+    els.detailDrawer.classList.add("open");
+    els.drawerTitle.textContent = inc.incident_number + " — " + inc.type_common_label;
+    els.drawerSub.textContent = inc.source_name + " · " + inc.tracking_id;
+
+    clear(els.drawerBody);
+
+    if (inc.feed_stale) {
+      const staleBox = el("div", "alert-box danger");
+      staleBox.textContent =
+        (inc.feed_status === "disconnected" ? "FEED LOST: " : "FEED STALE: ") +
+        inc.source_name + " has not pulsed recently (" +
+        (inc.feed_last_pulse_ms ? "last pulse " + formatAgo(inc.feed_last_pulse_ms) : "no pulse received") +
+        "). Data shown is last known state; verify by phone or radio.";
+      els.drawerBody.appendChild(staleBox);
+    }
+
+    if (inc.shared_with_sources && inc.shared_with_sources.length > 0) {
+      const shareBox = el("div", "alert-box warn");
+      shareBox.textContent = "Exact NENA Tracking ID also reported by: " + inc.shared_with_sources.join(", ");
+      els.drawerBody.appendChild(shareBox);
+    }
+
+    // Overview card
+    const overview = el("div", "card");
+    overview.appendChild(el("h3", "", "Incident Overview"));
+    const kv = el("div", "kv-grid");
+    addKv(kv, "Queue", inc.bucket.toUpperCase());
+    addKv(kv, "Call Status", inc.status_label + (inc.status_local.length ? "  (local: " + inc.status_local.join(", ") + ")" : ""));
+    addKv(kv, "Call Type", inc.type_common_label + "  [NENA: " + inc.type_common_code + "]" + (inc.type_local_code ? "  (local: " + inc.type_local_code + (inc.type_local_text && inc.type_local_text !== inc.type_local_code ? " / " + inc.type_local_text : "") + ")" : ""));
+    addKv(kv, "Priority", (inc.priority_common !== null && inc.priority_common !== undefined ? "NENA " + inc.priority_common + "/10" : "—") + (inc.priority_local ? "  (local: " + inc.priority_local + ")" : ""));
+    addKv(kv, "Beat / Group", inc.beat || "—");
+    addKv(kv, "Owning Agency", inc.owning_agency || inc.issuing_element);
+    addKv(kv, "Disciplines", (inc.disciplines || []).join(", ") || "—");
+    addKv(kv, "Opened", inc.opened_at ? formatTimeShort(inc.opened_at) + " (" + inc.opened_at + ")" : "—");
+    addKv(kv, "Last EIDO Update", inc.last_update ? formatTimeShort(inc.last_update) + (inc.last_update_ms ? " · " + formatAgo(inc.last_update_ms) : "") : "—");
+    if (inc.dispositions && inc.dispositions.length > 0) {
+      addKv(kv, "Dispositions", inc.dispositions.map((d) => d.code + " — " + d.label).join("; "));
+    }
+    overview.appendChild(kv);
+    els.drawerBody.appendChild(overview);
+
+    // Location card
+    const locCard = el("div", "card");
+    locCard.appendChild(el("h3", "", "Location (PIDF-LO)"));
+    const lkv = el("div", "kv-grid");
+    addKv(lkv, "Address", inc.location.address_line);
+    addKv(lkv, "City / State", [inc.location.city, inc.location.state].filter(Boolean).join(", ") || "—");
+    if (inc.location.place_name) addKv(lkv, "Place Name", inc.location.place_name);
+    if (inc.location.landmark) addKv(lkv, "Landmark", inc.location.landmark);
+    if (inc.location.cross_streets && inc.location.cross_streets.length) {
+      addKv(lkv, "Cross Street", inc.location.cross_streets.join(" / "));
+    }
+    if (inc.location.detail) addKv(lkv, "Detail", inc.location.detail);
+    if (inc.location.latitude !== null && inc.location.longitude !== null) {
+      let coords = inc.location.latitude.toFixed(5) + ", " + inc.location.longitude.toFixed(5);
+      if (inc.location.altitude_meters !== null && inc.location.altitude_meters !== undefined) {
+        coords += "  (alt " + inc.location.altitude_meters.toFixed(1) + " m · 3D)";
+      }
+      addKv(lkv, "Coordinates", coords);
+    }
+    locCard.appendChild(lkv);
+    els.drawerBody.appendChild(locCard);
+
+    // Assigned Units card (distinct from incident status, G-36)
+    const unitCard = el("div", "card");
+    unitCard.appendChild(el("h3", "", "Assigned Units (" + inc.units.length + ")"));
+    if (inc.units.length === 0) {
+      unitCard.appendChild(el("div", "subline", "No emergency resources currently assigned."));
+    } else {
+      const ut = el("table", "unit-table");
+      const uh = el("thead");
+      const uhr = el("tr");
+      for (const h of ["Unit", "Type", "Status", "Agency", "Updated"]) {
+        uhr.appendChild(el("th", "", h));
+      }
+      uh.appendChild(uhr);
+      ut.appendChild(uh);
+
+      const ub = el("tbody");
+      for (const u of inc.units) {
+        const row = el("tr");
+        row.appendChild(el("td", "mono-cell", u.radio_name));
+        row.appendChild(el("td", "", u.common_type_label + (u.local_type ? " (" + u.local_type + ")" : "")));
+        const stText = u.status_label + (u.local_statuses.length ? " [" + u.local_statuses.join("/") + "]" : "");
+        row.appendChild(el("td", "", stText));
+        row.appendChild(el("td", "mono-cell", u.agency_id || "—"));
+        row.appendChild(el("td", "mono-cell", formatTimeShort(u.last_update)));
+        ub.appendChild(row);
+      }
+      ut.appendChild(ub);
+      unitCard.appendChild(ut);
+    }
+    els.drawerBody.appendChild(unitCard);
+
+    // Narrative card (G-19 plain text + G-30/G-43 incomplete narrative banner)
+    const notesCard = el("div", "card");
+    notesCard.appendChild(el("h3", "", "Narrative (" + inc.notes.length + ")"));
+    if (inc.narrative_incomplete) {
+      const warn = el("div", "alert-box warn");
+      warn.textContent = "INCOMPLETE NARRATIVE: Source CAD reported truncated or omitted note text. Confirm complete log directly with " + inc.source_name + ".";
+      notesCard.appendChild(warn);
+    }
+    if (inc.notes.length === 0) {
+      notesCard.appendChild(el("div", "subline", "No narrative notes attached."));
+    } else {
+      for (const n of inc.notes) {
+        const item = el("div", "note-item" + (n.is_advisory ? " advisory" : ""));
+        const meta = [formatTimeShort(n.timestamp), n.author || "system"].join(" · ");
+        item.appendChild(el("div", "note-meta", meta));
+        item.appendChild(el("div", "note-text", n.text));
+        notesCard.appendChild(item);
+      }
+    }
+    els.drawerBody.appendChild(notesCard);
+
+    // Observed Snapshot History (G-23)
+    const histCard = el("div", "card");
+    histCard.appendChild(el("h3", "", "Observed Snapshot History (" + inc.history.length + ")"));
+    for (const h of [...inc.history].reverse()) {
+      const line = formatTimeShort(h.at || h.received_at) + " · " + h.status + " · Units: " + h.units_summary + " · Notes: " + h.note_count;
+      histCard.appendChild(el("div", "timeline-item", line));
+    }
+    els.drawerBody.appendChild(histCard);
+
+    // Validation & Raw EIDO inspector
+    const rawCard = el("div", "card");
+    rawCard.appendChild(el("h3", "", "EIDO Verification & Raw Payload"));
+    const checkSummary = (inc.check_failures.length === 0 && inc.check_warnings.length === 0)
+      ? "seamline-check: PASS (0 failures, 0 warnings)"
+      : "seamline-check: " + inc.check_failures.length + " failure(s), " + inc.check_warnings.length + " warning(s)";
+    rawCard.appendChild(el("div", "subline", checkSummary));
+
+    const btn = el("button", "raw-btn", state.rawOpenKey === incKey(inc) ? "Hide Raw EIDO JSON" : "Inspect Raw EIDO JSON");
+    btn.type = "button";
+    btn.style.marginTop = "8px";
+    btn.addEventListener("click", async () => {
+      const k = incKey(inc);
+      if (state.rawOpenKey === k) {
+        state.rawOpenKey = null;
+        renderDrawer(state.snapshot);
+        return;
+      }
+      state.rawOpenKey = k;
+      try {
+        const url = "/api/incidents/" + encodeURIComponent(inc.source_id) + "/" + encodeURIComponent(inc.tracking_id) + "/raw";
+        const resp = await fetch(url);
+        if (resp.ok) {
+          const json = await resp.json();
+          state.rawCache.set(k, JSON.stringify(json, null, 2));
+        } else {
+          state.rawCache.set(k, "Failed to load raw EIDO (HTTP " + resp.status + ")");
+        }
+      } catch (err) {
+        state.rawCache.set(k, "Error loading raw EIDO: " + String(err));
+      }
+      renderDrawer(state.snapshot);
+    });
+    rawCard.appendChild(btn);
+
+    if (state.rawOpenKey === incKey(inc)) {
+      rawCard.appendChild(el("pre", "raw-pre", state.rawCache.get(incKey(inc)) || "Loading..."));
+    }
+    els.drawerBody.appendChild(rawCard);
+  }
+
+  function renderAll() {
+    const snap = state.snapshot;
+    if (!snap) return;
+
+    renderFeeds(snap);
+
+    const filtered = snap.incidents.filter(matchesFilters);
+    const holding = filtered.filter((i) => i.bucket === "holding");
+    const active = filtered.filter((i) => i.bucket === "active");
+    const closed = filtered.filter((i) => i.bucket === "closed");
+
+    els.holdingCount.textContent = String(holding.length);
+    els.activeCount.textContent = String(active.length);
+    els.closedCount.textContent = String(closed.length);
+    els.closedToggleText.textContent = "Recently Closed (" + closed.length + ")";
+    els.closedBand.style.display = state.showClosed ? "block" : "none";
+
+    renderBand(els.holdingBody, holding, "No holding calls matching current filters.");
+    renderBand(els.activeBody, active, "No active calls matching current filters.");
+    if (state.showClosed) {
+      renderBand(els.closedBody, closed, "No recently closed calls.");
+    }
+
+    renderDrawer(snap);
+  }
+
+  function applySnapshot(snap) {
+    state.snapshot = snap;
+    if (snap && typeof snap.server_now_ms === "number") {
+      state.clockSkewMs = snap.server_now_ms - Date.now();
+    }
+    renderAll();
+  }
+
+  // Event wiring
+  els.discFilters.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.disc = btn.getAttribute("data-disc") || "ALL";
+      els.discFilters.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderAll();
+    });
+  });
+
+  els.searchBox.addEventListener("input", () => {
+    state.query = els.searchBox.value.trim();
+    renderAll();
+  });
+
+  els.toggleLocalCodes.addEventListener("change", () => {
+    state.showLocal = els.toggleLocalCodes.checked;
+    renderAll();
+  });
+
+  els.toggleClosed.addEventListener("change", () => {
+    state.showClosed = els.toggleClosed.checked;
+    renderAll();
+  });
+
+  els.drawerClose.addEventListener("click", () => {
+    state.selectedKey = null;
+    renderAll();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (document.activeElement === els.searchBox) {
+      if (e.key === "Escape") {
+        els.searchBox.blur();
+      }
+      return;
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      els.searchBox.focus();
+    } else if (e.key === "Escape" && state.selectedKey) {
+      state.selectedKey = null;
+      renderAll();
+    } else if (e.key === "l" || e.key === "L") {
+      state.showLocal = !state.showLocal;
+      els.toggleLocalCodes.checked = state.showLocal;
+      renderAll();
+    } else if (e.key === "c" || e.key === "C") {
+      state.showClosed = !state.showClosed;
+      els.toggleClosed.checked = state.showClosed;
+      renderAll();
+    }
+  });
+
+  // Connect live SSE stream with fallback polling on disconnect.
+  function connectSse() {
+    const es = new EventSource("/api/events");
+    es.addEventListener("open", () => {
+      els.sseStatus.textContent = "live stream connected";
+    });
+    es.addEventListener("snapshot", (ev) => {
+      try {
+        applySnapshot(JSON.parse(ev.data));
+      } catch (_) {}
+    });
+    es.addEventListener("error", () => {
+      els.sseStatus.textContent = "stream reconnecting...";
+    });
+  }
+
+  fetch("/api/state")
+    .then((r) => r.ok ? r.json() : null)
+    .then((snap) => { if (snap) applySnapshot(snap); })
+    .catch(() => {});
+
+  connectSse();
+  updateClocks();
+  setInterval(updateClocks, 1000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+[package]
+name = "seamline-board"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "View-only multi-agency incident board subscribing to NENA-STA-024 mTLS EIDO feeds"
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+futures-util.workspace = true
+roxmltree.workspace = true
+seamline-check.workspace = true
+seamline-convey.workspace = true
+seamline-eido.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+seamline-map.workspace = true
+seamline-sim.workspace = true
+seamline-ticketscad.workspace = true

@@ -123,6 +123,44 @@ fn every_stage_of_the_overpass_crash_validates_against_nenas_schema() -> TestRes
 }
 
 #[test]
+fn every_stage_of_pinecrest_validates_against_nenas_schema() -> TestResult {
+    let Some(path) = vendor("openapi.yaml") else {
+        return Ok(());
+    };
+    let schema = Schema::load(&path)?;
+    let mapping = pinecrest_mapping()?;
+    let (holding, fire_stages) =
+        scenario::pinecrest_incidents(1, datetime!(2026-03-14 15:20:00 -5));
+    for (index, stage) in std::iter::once(&holding)
+        .chain(fire_stages.iter())
+        .enumerate()
+    {
+        let eido = serde_json::to_value(adapter::to_eido(stage, &mapping)?)?;
+        let report = seamline_check::check(&eido, Some(&schema));
+        assert_eq!(
+            report.schema_errors.as_deref(),
+            Some(&[][..]),
+            "pinecrest stage {}",
+            index + 1
+        );
+        assert!(
+            report.passed(),
+            "pinecrest stage {}:\n{}",
+            index + 1,
+            report.render()
+        );
+        assert_eq!(
+            report.count(Status::Warn),
+            0,
+            "pinecrest stage {}:\n{}",
+            index + 1,
+            report.render()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn two_agencies_with_different_codes_converge_to_the_same_common_eido_values() -> TestResult {
     let Some(path) = vendor("openapi.yaml") else {
         return Ok(());
