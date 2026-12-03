@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use seamline_check::{Schema, Status, mutate};
-use seamline_sim::mapping::Mapping;
-use seamline_sim::{adapter, scenario};
+use seamline_map::{Mapping, adapter};
+use seamline_sim::scenario;
 use serde_json::Value;
 use time::macros::datetime;
 
@@ -32,11 +32,29 @@ fn vendor(file: &str) -> Option<PathBuf> {
     None
 }
 
-fn stages() -> Result<Vec<Value>, Box<dyn std::error::Error>> {
-    let mapping = Mapping::from_toml(include_str!(
+fn harlow_mapping() -> Result<Mapping, Box<dyn std::error::Error>> {
+    Ok(Mapping::from_toml(include_str!(
         "../../../fixtures/mappings/harlow-county-911.toml"
-    ))?;
+    ))?)
+}
+
+fn pinecrest_mapping() -> Result<Mapping, Box<dyn std::error::Error>> {
+    Ok(Mapping::from_toml(include_str!(
+        "../../../fixtures/mappings/pinecrest-metro-911.toml"
+    ))?)
+}
+
+fn fire_stages() -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let mapping = harlow_mapping()?;
     scenario::structure_fire(1, datetime!(2026-03-14 02:38:12 -5))
+        .iter()
+        .map(|stage| Ok(serde_json::to_value(adapter::to_eido(stage, &mapping)?)?))
+        .collect()
+}
+
+fn overpass_stages() -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let mapping = harlow_mapping()?;
+    scenario::freeway_overpass_crash(1, datetime!(2026-03-14 14:12:00 -5))
         .iter()
         .map(|stage| Ok(serde_json::to_value(adapter::to_eido(stage, &mapping)?)?))
         .collect()
@@ -48,23 +66,101 @@ fn every_stage_of_the_fire_validates_against_nenas_schema() -> TestResult {
         return Ok(());
     };
     let schema = Schema::load(&path)?;
-    for (index, eido) in stages()?.iter().enumerate() {
+    for (index, eido) in fire_stages()?.iter().enumerate() {
         let report = seamline_check::check(eido, Some(&schema));
         assert_eq!(
             report.schema_errors.as_deref(),
             Some(&[][..]),
-            "stage {}",
+            "fire stage {}",
             index + 1
         );
-        assert!(report.passed(), "stage {}:\n{}", index + 1, report.render());
+        assert!(
+            report.passed(),
+            "fire stage {}:\n{}",
+            index + 1,
+            report.render()
+        );
         assert_eq!(
             report.count(Status::Warn),
             0,
-            "stage {}:\n{}",
+            "fire stage {}:\n{}",
             index + 1,
             report.render()
         );
     }
+    Ok(())
+}
+
+#[test]
+fn every_stage_of_the_overpass_crash_validates_against_nenas_schema() -> TestResult {
+    let Some(path) = vendor("openapi.yaml") else {
+        return Ok(());
+    };
+    let schema = Schema::load(&path)?;
+    for (index, eido) in overpass_stages()?.iter().enumerate() {
+        let report = seamline_check::check(eido, Some(&schema));
+        assert_eq!(
+            report.schema_errors.as_deref(),
+            Some(&[][..]),
+            "overpass stage {}",
+            index + 1
+        );
+        assert!(
+            report.passed(),
+            "overpass stage {}:\n{}",
+            index + 1,
+            report.render()
+        );
+        assert_eq!(
+            report.count(Status::Warn),
+            0,
+            "overpass stage {}:\n{}",
+            index + 1,
+            report.render()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn two_agencies_with_different_codes_converge_to_the_same_common_eido_values() -> TestResult {
+    let Some(path) = vendor("openapi.yaml") else {
+        return Ok(());
+    };
+    let schema = Schema::load(&path)?;
+    let harlow_eido = overpass_stages()?.swap_remove(3);
+    let pinecrest = pinecrest_mapping()?;
+    let pinecrest_eido = serde_json::to_value(adapter::to_eido(
+        &scenario::pinecrest_crash_snapshot(datetime!(2026-03-14 14:12:00 -5)),
+        &pinecrest,
+    )?)?;
+
+    let report = seamline_check::check(&pinecrest_eido, Some(&schema));
+    assert!(report.passed(), "{}", report.render());
+    assert_eq!(report.count(Status::Warn), 0, "{}", report.render());
+
+    // Local codes differ completely...
+    assert_ne!(
+        harlow_eido["incidentComponent"]["incidentTypeInternalCode"],
+        pinecrest_eido["incidentComponent"]["incidentTypeInternalCode"]
+    );
+    assert_ne!(
+        harlow_eido["incidentComponent"]["incidentPriorityInternalText"],
+        pinecrest_eido["incidentComponent"]["incidentPriorityInternalText"]
+    );
+    // ...while the common EIDO fields match identically.
+    assert_eq!(
+        harlow_eido["incidentComponent"]["incidentTypeCommonRegistryText"],
+        pinecrest_eido["incidentComponent"]["incidentTypeCommonRegistryText"]
+    );
+    assert_eq!(
+        harlow_eido["incidentComponent"]["incidentCommonPriorityNumber"],
+        pinecrest_eido["incidentComponent"]["incidentCommonPriorityNumber"]
+    );
+    assert_eq!(
+        harlow_eido["incidentComponent"]["incidentStatusCommonRegistryText"],
+        pinecrest_eido["incidentComponent"]["incidentStatusCommonRegistryText"]
+    );
     Ok(())
 }
 
@@ -74,7 +170,7 @@ fn every_planted_defect_is_reported_by_the_expected_check() -> TestResult {
         return Ok(());
     };
     let schema = Schema::load(&path)?;
-    let closed = stages()?.pop().ok_or("the scenario has no stages")?;
+    let closed = fire_stages()?.pop().ok_or("the scenario has no stages")?;
     let outcomes = mutate::run(&closed, Some(&schema));
     for outcome in &outcomes {
         assert!(outcome.applied, "{} could not be planted", outcome.name);

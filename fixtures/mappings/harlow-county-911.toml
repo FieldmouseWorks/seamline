@@ -1,9 +1,11 @@
-# Mapping for a fictional dispatch center, Harlow County 911.
+# Mapping for a fictional consolidated dispatch center, Harlow County 911.
 #
 # Left of each "=" is a code as this center's CAD uses it. Right is the
 # common value the EIDO standard defines for it (NENA-STA-021.1b, chapter 3).
 # Every common value is checked against its registry when this file loads.
 # Nothing here describes a real agency.
+
+mapping_version = 1
 
 [source]
 name = "Harlow County 911"
@@ -13,13 +15,13 @@ agency_type = ["psap"]
 country = "US"
 
 # Role names for the people and units the feed mentions. These come from a
-# registry in NENA-STA-010 that this project has not been able to check;
+# registry in NENA-STA-010 that this project has not yet validated against;
 # "Dispatching" is the standard's own example, "Responder" is a placeholder.
 [agent_roles]
 dispatcher = "Dispatching"
 unit = "Responder"
 
-# The CAD's agency codes.
+# The CAD's agency codes (fictional consolidated Fire + EMS + Municipal PD + State Patrol).
 [agencies.RFD]
 name = "Riverbend Fire Department"
 agency_id = "riverbendfire.example"
@@ -29,6 +31,16 @@ agency_type = ["fire"]
 name = "Harlow County EMS"
 agency_id = "harlowems.example"
 agency_type = ["ems"]
+
+[agencies.RPD]
+name = "Riverbend Police Department"
+agency_id = "riverbendpd.example"
+agency_type = ["police.local"]
+
+[agencies.KSP]
+name = "Kestrel State Patrol"
+agency_id = "kestrelpatrol.example"
+agency_type = ["police.stateProvincial"]
 
 # Nature codes -> common incident types (APCO ANS 2.103.2-2019).
 [incident_type]
@@ -62,12 +74,16 @@ ENG = "StructureFireEngineType1"
 TRK = "FireTruckLadder"
 BC = "CommandLevel3" # field supervisor, which is where a battalion chief falls
 MED = "GroundALSAmbulance"
+PAT = "PatrolUnit"
+TRP = "TrafficUnit"
 
 # Unit statuses -> whether the unit can be assigned, and what it is doing.
 [unit_status]
 DSP = { primary = "NotAvailable", secondary = ["Dispatched"] }
 ENR = { primary = "NotAvailable", secondary = ["EnRoute"] }
+STG = { primary = "NotAvailable", secondary = ["Staging"] }
 ONS = { primary = "NotAvailable", secondary = ["OnScene"] }
+PAT = { primary = "NotAvailable", secondary = ["OnScene", "PatientContact"] }
 TXP = { primary = "NotAvailable", secondary = ["Transporting"] }
 HOSP = { primary = "NotAvailable", secondary = ["Hospital"] }
 CANC = { primary = "Available", secondary = ["InService", "AssignmentCancelled"] }
@@ -76,5 +92,7 @@ AVL = { primary = "Available", secondary = ["InService"] }
 
 # Disposition codes -> common disposition codes (APCO ANS 1.111.2-2018).
 [disposition]
-FIRE-OUT = "23"  # fire control or extinguishment
+ACC-RPT = "01"   # report taken
 CANC-ENR = "21"  # unit cancelled en route
+FIRE-OUT = "23"  # fire control or extinguishment
+EMS-TXP = "45"   # patient treated, transported by EMS

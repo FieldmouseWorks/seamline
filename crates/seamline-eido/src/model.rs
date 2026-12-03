@@ -265,6 +265,9 @@ pub struct Location {
     /// Nearest cross streets, each as a PIDF-LO document.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cross_street_by_value: Vec<String>,
+    /// Additional street(s) forming an intersection with the location, as PIDF-LO.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intersecting_street_by_value: Vec<String>,
 }
 
 /// A unit: an engine, a patrol car, a strike team (section 2.20).
@@ -323,6 +326,7 @@ mod tests {
             content: LocationContent::ByReference("https://lis.example/abc".to_owned()),
             location_description_text: None,
             cross_street_by_value: Vec::new(),
+            intersecting_street_by_value: Vec::new(),
         };
         let json = serde_json::to_value(&location)?;
         assert_eq!(json["locationByReferenceUrl"], "https://lis.example/abc");

@@ -5,9 +5,8 @@ exist for moving incident information between dispatch systems, with every gap
 in those standards written down beside the choice made for it.
 
 The format is NENA's Emergency Incident Data Object (EIDO, NENA-STA-021.1b).
-This first step takes an incident from a made-up CAD feed, converts it to
-EIDO, and checks the result. All data is invented; the agencies, people and
-addresses do not exist.
+All data in this repository is invented; the agencies, people and addresses do
+not exist.
 
 **Status:** an experiment. Not for production, and not for real incident data.
 
@@ -15,9 +14,10 @@ addresses do not exist.
 
 | Crate | What it does |
 |---|---|
-| `seamline-eido` | Types for a small profile of EIDO. Invalid values are refused when built or parsed. |
+| `seamline-eido` | Typed EIDO profile, validated identifiers, RFC 5139/5491 2D & 3D PIDF-LO writer, and Chapter 3 code lists. |
 | `seamline-check` | Independent raw-JSON checker against NENA's schema and 28 rules from the standard's text, plus a 35-defect self-test covering every rule. |
-| `seamline-sim` | A made-up CAD feed, a mapping file for its codes, and the adapter from one to EIDO. |
+| `seamline-map` | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, and collision-checked EIDO adapter. |
+| `seamline-sim` | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`). |
 | `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`). |
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) holds the direction, the milestones and the decisions.
@@ -28,6 +28,7 @@ addresses do not exist.
 
 - Rust toolchain `>= 1.97` (edition 2024)
 - `curl` and `sha256sum` to fetch NENA's pinned OpenAPI schema
+- Optional: `xmllint` (`libxml2`) and `python3` to run independent IETF/OGC XSD validation on embedded PIDF-LO XML
 
 ## Try it
 
@@ -35,31 +36,43 @@ Run from the repository root (the default schema and mapping paths are relative
 to it):
 
 ```bash
-scripts/fetch-nena-schema.sh --with-sample         # NENA's schema, pinned and checksummed; not committed
-cargo run -p seamline-cli -- demo --out out        # a structure fire in six snapshots, converted and checked
-cargo run -p seamline-cli -- check out/4-ons.eido.json
-cargo run -p seamline-cli -- check --format json out/4-ons.eido.json
-cargo run -p seamline-cli -- codes incident-type --filter FSTRU
+scripts/fetch-nena-schema.sh --with-sample                          # NENA's schema, pinned and checksummed; not committed
+cargo run -p seamline-cli -- demo --scenario fire --out out/fire    # structure fire (Fire + EMS)
+cargo run -p seamline-cli -- demo --scenario overpass --out out/overpass  # joint PD + State Patrol + Fire + EMS overpass crash
+cargo run -p seamline-cli -- check --format json out/overpass/5-ons.eido.json
+cargo run -p seamline-cli -- codes incident-type --filter MVA
 cargo test --workspace
+```
+
+To independently validate every emitted PIDF-LO payload against the
+authoritative IETF/IANA/OGC XSD schemas (`RFC 3863`, `4119`, `4479`, `5139`,
+`OGC GML 3.1.1`):
+
+```bash
+scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json
+# On NixOS: nix-shell -p libxml2 --run "scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json"
 ```
 
 Both `seamline check` and `seamline demo` fail closed if NENA's schema file is
 missing; pass `--schema <path>` to point at a copy elsewhere, or `--no-schema`
-to explicitly run the rules alone. The three schema-dependent tests also fail
+to explicitly run the rules alone. The five schema-dependent tests also fail
 without it unless waived on purpose with `SEAMLINE_SKIP_SCHEMA_TESTS=1`.
 
-No real system has read these EIDOs yet. They pass NENA's schema and all 28
-rules here; everything beyond schema conformance rests on this project's own
-checks until tested against a real receiver.
+No real receiving CAD has ingested these EIDOs yet. They pass NENA's OpenAPI
+schema, all 28 rules, and `xmllint` against the authoritative IETF/OGC PIDF-LO
+XSDs; M1 tests against an unmodified external open-source CAD.
 
 ## The mapping file
 
-An agency keeps its own codes. A plain file says what each one means in the
-standard's common lists; see
-[fixtures/mappings/harlow-county-911.toml](fixtures/mappings/harlow-county-911.toml).
-Every common value is checked when the file is read, and a code the file does
-not cover stops the conversion by name. Use `seamline codes` to browse valid
-values in any embedded Chapter 3 registry without reading source code.
+An agency keeps its own codes. A versioned TOML file (`mapping_version = 1`)
+says what each code means in the standard's common lists; compare
+[fixtures/mappings/harlow-county-911.toml](fixtures/mappings/harlow-county-911.toml)
+and
+[fixtures/mappings/pinecrest-metro-911.toml](fixtures/mappings/pinecrest-metro-911.toml)
+(two fictional centers with completely different local codes converging to the
+same EIDO common values). Every common value is checked when the file is
+read, and an unmapped local code stops conversion by name. Use `seamline codes`
+to browse valid values in any embedded Chapter 3 registry.
 
 ## Credit
 

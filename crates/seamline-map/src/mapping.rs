@@ -1,10 +1,11 @@
-//! The mapping file: one agency's local codes, each paired with the common
-//! value it means. The standard asks every agency to keep such a mapping and
-//! leaves its form open; here it is a TOML file a person can read and edit.
+//! The versioned mapping file (`mapping_version = 1`): one agency's local
+//! codes, each paired with the common value it means. The standard asks every
+//! agency to keep such a mapping and leaves its form open; here it is a plain
+//! TOML file a person can read and edit.
 //!
-//! Loading checks every common value against its registry, so a typing
-//! mistake in the file is reported when the file is read, naming the
-//! registry, and never reaches an EIDO.
+//! Loading checks the schema version and every common value against its
+//! registry, so a typing mistake in the file is reported when the file is
+//! read, naming the registry, and never reaches an EIDO.
 
 use std::collections::BTreeMap;
 
@@ -14,11 +15,30 @@ use seamline_eido::registry::{
     CommonPriority, DispositionCode, IncidentStatusCommon, IncidentTypeCommon, PrimaryUnitStatus,
     ResourceTypeCommon, SecondaryUnitStatus,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+
+/// Schema version of the TOML mapping file format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MappingVersion {
+    V1,
+}
+
+impl<'de> Deserialize<'de> for MappingVersion {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let version = u32::deserialize(deserializer)?;
+        match version {
+            1 => Ok(Self::V1),
+            other => Err(serde::de::Error::custom(format!(
+                "unsupported mapping_version {other}; expected 1"
+            ))),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mapping {
+    pub mapping_version: MappingVersion,
     pub source: Source,
     pub agent_roles: AgentRoles,
     /// The CAD's agency codes, each with that agency's identity.
@@ -86,23 +106,32 @@ impl Mapping {
 mod tests {
     use super::*;
 
-    const GOOD: &str = include_str!("../../../fixtures/mappings/harlow-county-911.toml");
+    const HARLOW: &str = include_str!("../../../fixtures/mappings/harlow-county-911.toml");
+    const PINECREST: &str = include_str!("../../../fixtures/mappings/pinecrest-metro-911.toml");
 
     #[test]
-    fn the_example_mapping_loads() -> Result<(), MappingError> {
-        let mapping = Mapping::from_toml(GOOD)?;
-        assert_eq!(mapping.source.agency_id.as_str(), "harlowcounty911.example");
-        assert_eq!(mapping.incident_type["STRF"].as_str(), "FSTRU");
+    fn both_example_mappings_load() -> Result<(), MappingError> {
+        let harlow = Mapping::from_toml(HARLOW)?;
+        assert_eq!(harlow.mapping_version, MappingVersion::V1);
+        assert_eq!(harlow.source.agency_id.as_str(), "harlowcounty911.example");
+        assert_eq!(harlow.incident_type["STRF"].as_str(), "FSTRU");
         assert_eq!(
-            mapping.unit_status["ENR"].secondary.as_slice()[0].as_str(),
+            harlow.unit_status["ENR"].secondary.as_slice()[0].as_str(),
             "EnRoute"
+        );
+
+        let pinecrest = Mapping::from_toml(PINECREST)?;
+        assert_eq!(pinecrest.mapping_version, MappingVersion::V1);
+        assert_eq!(
+            pinecrest.incident_type["10-50I"].as_str(),
+            harlow.incident_type["MVAI"].as_str()
         );
         Ok(())
     }
 
     #[test]
     fn a_common_value_outside_its_registry_is_refused_by_name() {
-        let bad = GOOD.replace("STRF = \"FSTRU\"", "STRF = \"STRUCTURE\"");
+        let bad = HARLOW.replace("STRF = \"FSTRU\"", "STRF = \"STRUCTURE\"");
         let error = Mapping::from_toml(&bad)
             .err()
             .map(|error| error.to_string())
@@ -112,13 +141,23 @@ mod tests {
 
     #[test]
     fn an_unknown_section_is_refused() {
-        let bad = format!("{GOOD}\n[incident_typ]\nX = \"FSTRU\"\n");
+        let bad = format!("{HARLOW}\n[incident_typ]\nX = \"FSTRU\"\n");
         assert!(Mapping::from_toml(&bad).is_err());
     }
 
     #[test]
     fn an_invalid_country_code_is_refused() {
-        let bad = GOOD.replace("country = \"US\"", "country = \"USA\"");
+        let bad = HARLOW.replace("country = \"US\"", "country = \"USA\"");
         assert!(Mapping::from_toml(&bad).is_err());
+    }
+
+    #[test]
+    fn an_unsupported_mapping_version_is_refused() {
+        let bad = HARLOW.replace("mapping_version = 1", "mapping_version = 2");
+        let error = Mapping::from_toml(&bad)
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default();
+        assert!(error.contains("unsupported mapping_version 2"), "{error}");
     }
 }

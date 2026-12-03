@@ -5,17 +5,15 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
-description = "A made-up CAD feed, the mapping file that explains its codes, and the adapter that turns it into EIDO"
+description = "Synthetic multi-discipline CAD incident scenarios for testing Seamline"
 
 [dependencies]
-seamline-eido.workspace = true
-serde.workspace = true
-thiserror.workspace = true
+seamline-map.workspace = true
 time.workspace = true
-toml.workspace = true
 
 [dev-dependencies]
 seamline-check.workspace = true
+seamline-eido.workspace = true
 serde_json.workspace = true
 
 [lints]

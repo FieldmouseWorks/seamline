@@ -1,0 +1,74 @@
+# Mapping for a second fictional dispatch center, Pinecrest Metro 911,
+# using completely different local codes (ten-codes, letter priorities,
+# numeric statuses) that map onto the exact same EIDO common values as
+# Harlow County 911. Nothing here describes a real agency.
+
+mapping_version = 1
+
+[source]
+name = "Pinecrest Metro 911"
+agency_id = "pinecrest911.example"
+element_id = "cad.pinecrest911.example"
+agency_type = ["psap"]
+country = "US"
+
+[agent_roles]
+dispatcher = "Dispatching"
+unit = "Responder"
+
+[agencies.PF]
+name = "Pinecrest Fire Rescue"
+agency_id = "pinecrestfire.example"
+agency_type = ["fire"]
+
+[agencies.PM]
+name = "Pinecrest Medic One"
+agency_id = "pinecrestems.example"
+agency_type = ["ems"]
+
+[agencies.PPD]
+name = "Pinecrest Police Department"
+agency_id = "pinecrestpd.example"
+agency_type = ["police.local"]
+
+[agencies.KSP]
+name = "Kestrel State Patrol"
+agency_id = "kestrelpatrol.example"
+agency_type = ["police.stateProvincial"]
+
+[incident_type]
+"SIG-F" = "FSTRU"
+"10-50I" = "MVAINJY"
+
+[incident_status]
+HOLD = ["Active"]
+SENT = ["Active", "ResourcesAssigned"]
+RESP = ["Active", "ResourcesEnroute"]
+ARR = ["Active", "ResourcesOnscene"]
+CTRL = ["Active", "ResourcesOnscene", "FireUnderControl"]
+DONE = ["Closed"]
+
+[priority]
+"1A" = 9
+"2B" = 6
+"3C" = 3
+
+[unit_type]
+ENG1 = "StructureFireEngineType1"
+LAD = "FireTruckLadder"
+CHF = "CommandLevel3"
+ALS = "GroundALSAmbulance"
+CAR = "PatrolUnit"
+TROOP = "TrafficUnit"
+
+[unit_status]
+"10-51" = { primary = "NotAvailable", secondary = ["Dispatched"] }
+"10-76" = { primary = "NotAvailable", secondary = ["EnRoute"] }
+"10-97" = { primary = "NotAvailable", secondary = ["OnScene"] }
+TRANS = { primary = "NotAvailable", secondary = ["Transporting"] }
+"10-8" = { primary = "Available", secondary = ["InService", "Cleared"] }
+
+[disposition]
+RPT = "01"
+EXT = "23"
+TXP-EMS = "45"

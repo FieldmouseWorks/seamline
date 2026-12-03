@@ -7,9 +7,8 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use seamline_check::{Report, Schema, Status, mutate};
 use seamline_eido::registry;
-use seamline_sim::local::LocalIncident;
-use seamline_sim::mapping::Mapping;
-use seamline_sim::{adapter, scenario};
+use seamline_map::{Mapping, SourceIncident, adapter};
+use seamline_sim::scenario;
 use serde::Serialize;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -36,13 +35,39 @@ enum OutputFormat {
     Json,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum ScenarioKind {
+    /// Structure fire dispatched by Harlow County 911 (Fire + EMS)
+    Fire,
+    /// Multi-discipline freeway overpass crash (State Patrol + City PD + Fire + EMS)
+    Overpass,
+}
+
+impl ScenarioKind {
+    fn stages(self, seed: u64, received: OffsetDateTime) -> Vec<SourceIncident> {
+        match self {
+            Self::Fire => scenario::structure_fire(seed, received),
+            Self::Overpass => scenario::freeway_overpass_crash(seed, received),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Fire => "structure fire",
+            Self::Overpass => "multi-discipline freeway overpass crash",
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
-    /// Write the snapshots of an invented structure fire, in a made-up CAD's own format
+    /// Write the snapshots of an invented incident, in a made-up CAD's own format
     Sim {
         /// Folder to write one JSON file per snapshot into
         #[arg(long)]
         out: PathBuf,
+        #[arg(long, value_enum, default_value_t = ScenarioKind::Fire)]
+        scenario: ScenarioKind,
         #[arg(long, default_value_t = 1)]
         seed: u64,
         /// When the first call was received (RFC 3339)
@@ -78,6 +103,8 @@ enum Command {
     },
     /// Run the whole loop: simulate, convert, check every snapshot, then test the checker
     Demo {
+        #[arg(long, value_enum, default_value_t = ScenarioKind::Fire)]
+        scenario: ScenarioKind,
         #[arg(long, default_value = DEFAULT_MAPPING)]
         mapping: PathBuf,
         #[arg(long, conflicts_with = "no_schema")]
@@ -283,13 +310,14 @@ fn run(cli: Cli) -> Result<bool> {
     match cli.command {
         Command::Sim {
             out,
+            scenario: kind,
             seed,
             received,
         } => {
             let received = OffsetDateTime::parse(&received, &Rfc3339)
                 .context("--received is not an RFC 3339 time")?;
             std::fs::create_dir_all(&out)?;
-            for (index, stage) in scenario::structure_fire(seed, received).iter().enumerate() {
+            for (index, stage) in kind.stages(seed, received).iter().enumerate() {
                 let path = out.join(format!(
                     "{}-{}.local.json",
                     index + 1,
@@ -308,7 +336,7 @@ fn run(cli: Cli) -> Result<bool> {
             let mapping = load_mapping(&mapping)?;
             let text = std::fs::read_to_string(&input)
                 .with_context(|| format!("cannot read {}", input.display()))?;
-            let local: LocalIncident =
+            let local: SourceIncident =
                 serde_json::from_str(&text).with_context(|| input.display().to_string())?;
             let eido = adapter::to_eido(&local, &mapping)?;
             match out {
@@ -384,6 +412,7 @@ fn run(cli: Cli) -> Result<bool> {
             Ok(all_passed)
         }
         Command::Demo {
+            scenario: kind,
             mapping,
             schema,
             no_schema,
@@ -397,14 +426,15 @@ fn run(cli: Cli) -> Result<bool> {
             if let Some(out) = &out {
                 std::fs::create_dir_all(out)?;
             }
-            let stages = scenario::structure_fire(seed, received);
+            let stages = kind.stages(seed, received);
             let agency_names: Vec<&str> = mapping
                 .agencies
                 .values()
                 .map(|agency| agency.name.as_str())
                 .collect();
             println!(
-                "\nA made-up structure fire at {}, incident {}, in {} snapshots (mapped agencies: {}):",
+                "\nA made-up {} at {}, incident {}, in {} snapshots (mapped agencies: {}):",
+                kind.label(),
                 mapping.source.name,
                 stages[0].incident_number,
                 stages.len(),

@@ -33,7 +33,11 @@ pub struct CivicAddress {
     pub pod: Option<String>,
     /// House number: `418`.
     pub hno: Option<String>,
-    /// Additional location detail.
+    /// House number suffix: `1/2`, `B`.
+    pub hns: Option<String>,
+    /// Landmark or vanity address: `Riverbend Overpass`.
+    pub lmk: Option<String>,
+    /// Additional location detail: `SB lanes, upper deck, MP 152`.
     pub loc: Option<String>,
     /// Floor: `2`.
     pub flr: Option<String>,
@@ -47,11 +51,31 @@ pub struct CivicAddress {
     pub unit: Option<String>,
 }
 
-/// A point on the map, in WGS 84 degrees.
+/// A point on the map, in WGS 84 degrees (2D `EPSG::4326`, or 3D `EPSG::4979`
+/// when `altitude_meters` is provided per RFC 5491 section 5.2.1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GeoPoint {
     pub latitude: f64,
     pub longitude: f64,
+    pub altitude_meters: Option<f64>,
+}
+
+impl GeoPoint {
+    pub fn new_2d(latitude: f64, longitude: f64) -> Self {
+        Self {
+            latitude,
+            longitude,
+            altitude_meters: None,
+        }
+    }
+
+    pub fn new_3d(latitude: f64, longitude: f64, altitude_meters: f64) -> Self {
+        Self {
+            latitude,
+            longitude,
+            altitude_meters: Some(altitude_meters),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -62,6 +86,8 @@ pub enum PidfError {
     InvalidCountry(String),
     #[error("latitude {0} and longitude {1} are not a point on the globe")]
     OffTheGlobe(f64, f64),
+    #[error("altitude {0} is not a finite number of meters")]
+    InvalidAltitude(f64),
 }
 
 /// Escapes text for use in XML or HTML content and attribute values.
@@ -147,6 +173,8 @@ pub fn location_with_methods(
         element(&mut out, "STS", civic.sts.as_deref());
         element(&mut out, "POD", civic.pod.as_deref());
         element(&mut out, "HNO", civic.hno.as_deref());
+        element(&mut out, "HNS", civic.hns.as_deref());
+        element(&mut out, "LMK", civic.lmk.as_deref());
         element(&mut out, "LOC", civic.loc.as_deref());
         element(&mut out, "FLR", civic.flr.as_deref());
         element(&mut out, "NAM", civic.nam.as_deref());
@@ -160,20 +188,40 @@ pub fn location_with_methods(
     }
 
     if let Some(point) = point {
-        let on_globe =
-            (-90.0..=90.0).contains(&point.latitude) && (-180.0..=180.0).contains(&point.longitude);
+        let on_globe = point.latitude.is_finite()
+            && point.longitude.is_finite()
+            && (-90.0..=90.0).contains(&point.latitude)
+            && (-180.0..=180.0).contains(&point.longitude);
         if !on_globe {
             return Err(PidfError::OffTheGlobe(point.latitude, point.longitude));
         }
-        let _ = write!(
-            out,
-            concat!(
-                r#"<tuple id="point"><status><gp:geopriv><gp:location-info>"#,
-                r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>{:.6} {:.6}</gml:pos></gml:Point>"#,
-                r#"</gp:location-info><gp:usage-rules/><gp:method>{}</gp:method></gp:geopriv></status></tuple>"#
-            ),
-            point.latitude, point.longitude, point_method
-        );
+        match point.altitude_meters {
+            Some(alt) => {
+                if !alt.is_finite() {
+                    return Err(PidfError::InvalidAltitude(alt));
+                }
+                let _ = write!(
+                    out,
+                    concat!(
+                        r#"<tuple id="point"><status><gp:geopriv><gp:location-info>"#,
+                        r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4979"><gml:pos>{:.6} {:.6} {:.2}</gml:pos></gml:Point>"#,
+                        r#"</gp:location-info><gp:usage-rules/><gp:method>{}</gp:method></gp:geopriv></status></tuple>"#
+                    ),
+                    point.latitude, point.longitude, alt, point_method
+                );
+            }
+            None => {
+                let _ = write!(
+                    out,
+                    concat!(
+                        r#"<tuple id="point"><status><gp:geopriv><gp:location-info>"#,
+                        r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>{:.6} {:.6}</gml:pos></gml:Point>"#,
+                        r#"</gp:location-info><gp:usage-rules/><gp:method>{}</gp:method></gp:geopriv></status></tuple>"#
+                    ),
+                    point.latitude, point.longitude, point_method
+                );
+            }
+        }
     }
 
     out.push_str("</presence>");
@@ -203,10 +251,7 @@ mod tests {
             "pres:f2026004417@harlowcounty911.example",
             "Manual",
             Some(&address()),
-            Some(GeoPoint {
-                latitude: 38.5,
-                longitude: -98.25,
-            }),
+            Some(GeoPoint::new_2d(38.5, -98.25)),
         )?;
         assert_eq!(xml.matches("<tuple ").count(), 2);
         assert!(xml.contains("<ca:HNO>418</ca:HNO>"));
@@ -224,11 +269,10 @@ mod tests {
             location("pres:x@y.example", "Manual", None, None),
             Err(PidfError::Empty)
         );
-        let off = GeoPoint {
-            latitude: 138.5,
-            longitude: -98.25,
-        };
+        let off = GeoPoint::new_2d(138.5, -98.25);
         assert!(location("pres:x@y.example", "Manual", None, Some(off)).is_err());
+        let bad_alt = GeoPoint::new_3d(38.5, -98.25, f64::NAN);
+        assert!(location("pres:x@y.example", "Manual", None, Some(bad_alt)).is_err());
         let bad_country = CivicAddress {
             country: "USA".to_owned(),
             ..CivicAddress::default()
@@ -237,8 +281,11 @@ mod tests {
     }
 
     #[test]
-    fn floor_postal_building_unit_follow_rfc5139_order() -> Result<(), PidfError> {
+    fn hns_lmk_floor_postal_building_unit_and_3d_follow_rfcs() -> Result<(), PidfError> {
         let mut addr = address();
+        addr.hns = Some("B".to_owned());
+        addr.lmk = Some("Overpass Deck".to_owned());
+        addr.loc = Some("SB lanes MP 152".to_owned());
         addr.flr = Some("2".to_owned());
         addr.pc = Some("67401".to_owned());
         addr.bld = Some("B".to_owned());
@@ -247,17 +294,22 @@ mod tests {
             "pres:x@y.example",
             Some(&addr),
             "Manual",
-            Some(GeoPoint {
-                latitude: 38.5,
-                longitude: -98.25,
-            }),
+            Some(GeoPoint::new_3d(38.5, -98.25, 412.5)),
             "GPS",
         )?;
+        let hno = xml.find("<ca:HNO>").ok_or(PidfError::Empty)?;
+        let hns = xml.find("<ca:HNS>").ok_or(PidfError::Empty)?;
+        let lmk = xml.find("<ca:LMK>").ok_or(PidfError::Empty)?;
+        let loc = xml.find("<ca:LOC>").ok_or(PidfError::Empty)?;
         let flr = xml.find("<ca:FLR>").ok_or(PidfError::Empty)?;
         let pc = xml.find("<ca:PC>").ok_or(PidfError::Empty)?;
         let bld = xml.find("<ca:BLD>").ok_or(PidfError::Empty)?;
         let unit = xml.find("<ca:UNIT>").ok_or(PidfError::Empty)?;
-        assert!(flr < pc && pc < bld && bld < unit);
+        assert!(
+            hno < hns && hns < lmk && lmk < loc && loc < flr && flr < pc && pc < bld && bld < unit
+        );
+        assert!(xml.contains("EPSG::4979"));
+        assert!(xml.contains("<gml:pos>38.500000 -98.250000 412.50</gml:pos>"));
         assert!(xml.contains("<gp:method>Manual</gp:method>"));
         assert!(xml.contains("<gp:method>GPS</gp:method>"));
         Ok(())

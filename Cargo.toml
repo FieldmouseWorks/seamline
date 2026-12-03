@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "crates/seamline-eido",
   "crates/seamline-check",
+  "crates/seamline-map",
   "crates/seamline-sim",
   "crates/seamline-cli",
 ]
@@ -28,6 +29,7 @@ toml = "1.2"
 
 seamline-eido = { path = "crates/seamline-eido" }
 seamline-check = { path = "crates/seamline-check" }
+seamline-map = { path = "crates/seamline-map" }
 seamline-sim = { path = "crates/seamline-sim" }
 
 [workspace.lints.rust]

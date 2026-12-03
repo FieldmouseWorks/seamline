@@ -59,22 +59,31 @@ direction and goes in Decisions first.
 
 ## Built, pending dispatcher sign-off
 
-**Step one: one made-up source to checked EIDO** (2026-11-30, hardened after
-M0 review).
+**Step one: foundation, independent validators, multi-discipline scenarios and crate split** (2026-11-30 / 2026-12-03).
 
-- A simulated multi-operator structure fire in six snapshots, a mapping file,
-  a collision-checked adapter, an independent checker (text + JSON output),
-  CLI registry lookup (`seamline codes`), and the `seamline` command.
-- Evidence: all six snapshots pass NENA's schema and 28 rules (`R1`–`R12`,
-  `S1`–`S16`); 35 of 35 planted defects are reported by the expected check
-  (with a unit test enforcing that every rule has a planted defect); 37 tests
-  pass with zero Clippy warnings (`-D warnings`). NENA's sample call-transfer
-  EIDO passes with only its expected `S9` warning (bare UUIDs).
-- Finding: NENA's schema alone reports 5 of the 35 planted defects.
-- Limits: no real system has read this output. The source was written
-  alongside the adapter, so it maps cleanly by construction. What is inside a
-  location is checked only by this project's own rules. The owner's
-  dispatcher review of the mapping file and generated EIDO is still open.
+- Five-crate workspace (`seamline-eido`, `seamline-check`, `seamline-map`,
+  `seamline-sim`, `seamline-cli`) with versioned mapping files
+  (`mapping_version = 1`), two fictional agency codebooks
+  (`harlow-county-911.toml` and `pinecrest-metro-911.toml`), two six-stage
+  scenarios (`structure_fire` and multi-discipline `freeway_overpass_crash`),
+  a 28-rule checker with JSON output, CLI code lookup (`seamline codes`), and
+  independent XSD validation (`scripts/validate-pidf-xsd.sh`).
+- Evidence: all 12 snapshots across both scenarios plus the Pinecrest crash
+  snapshot pass NENA's OpenAPI schema and 28 rules (`R1`–`R12`, `S1`–`S16`);
+  all 24 emitted PIDF-LO payloads (2D `EPSG::4326`, 3D `EPSG::4979`,
+  `<ca:LMK>`, `<ca:LOC>`, cross streets, intersecting streets) validate with 0
+  errors under `xmllint` against the authoritative IETF/IANA/OGC XSDs; 35 of
+  35 planted defects are reported by the expected check (with a unit test
+  enforcing that every rule has a planted defect); 39 tests pass with zero
+  Clippy warnings (`-D warnings`).
+- Findings: NENA's OpenAPI schema alone catches 5 of 35 planted defects;
+  NENA's own `Sample call transfer EIDO.json` fails RFC 4479 XSD validation
+  (missing `<dm:deviceID>` inside `<dm:device>`) in addition to using bare
+  UUIDs (`S9`).
+- Limits: no real receiving CAD/EIDO system has ingested these payloads yet.
+  All sources so far are synthetic; M1 tests against an unmodified external
+  CAD. The owner's dispatcher review of the mapping files and generated EIDOs
+  is still open.
 
 ## Milestones
 
@@ -89,37 +98,46 @@ expected result, a list of what it leaves out, and ends with **Reflect**:
 
 ### M0. Review step one
 
-*Outcome:* the owner has run the demo, inspected the mapping file, a generated
-EIDO (`out/4-ons.eido.json`), and the gap list, and corrected what a
-dispatcher would not accept.
-*Exit test:* `cargo run -p seamline-cli -- demo --out out` exits 0 and prints
-`35 of 35 planted defects reported by the expected check`, and `cargo test
---workspace` passes all 37 tests. The owner's corrections are applied or
-recorded.
+*Outcome:* the owner has run the demo, inspected the mapping files, generated
+EIDOs (`out/fire/4-ons.eido.json`, `out/overpass/5-ons.eido.json`), and the
+gap list, and corrected what a dispatcher would not accept.
+*Exit test:* `cargo run -p seamline-cli -- demo --scenario fire --out out/fire`
+and `--scenario overpass --out out/overpass` exit 0 and print `35 of 35
+planted defects reported by the expected check`; `cargo test --workspace`
+passes all 39 tests; `scripts/validate-pidf-xsd.sh out/*/*.eido.json` reports
+0 failures.
 *Dispatcher questions:* are the unit status and incident status mappings in
-[the example file](../fixtures/mappings/harlow-county-911.toml) how you would
-read them? Is `incidentOwningAgencyIndicator` best placed on the consolidated
-dispatch center or the primary jurisdictional agency? Is anything a neighbor
-would need to see missing from an EIDO?
+[Harlow County 911](../fixtures/mappings/harlow-county-911.toml) how you
+would read them? Is `incidentOwningAgencyIndicator` best placed on the
+consolidated dispatch center or the primary jurisdictional agency? Is anything
+a neighbor would need to see missing from an EIDO?
 *Not in this milestone:* new features.
 
 ### M1. A source this project did not design
 
-*Why first:* it tests the least-tested assumption. So far the only source is
-one written to fit.
-*Outcome:* reusable mapping/adapter primitives are split out of `seamline-sim`
-([ARCHITECTURE.md](ARCHITECTURE.md)), an incident entered in an open-source
-CAD someone else wrote becomes a valid EIDO with no change to that CAD, and a
-second made-up agency with different local codes maps to the same common
-values.
-*First tasks:* confirm a candidate runs on this machine in containers
-(evaluate TicketsCAD v4 — noting its outbound webhooks run on a 1-minute cron
-tick and addresses are less structured — alongside Resgrid Core's REST API).
-Pick the primary source and set the exit test after that.
-*Proposed exit test:* `seamline check` passes on an EIDO made from an incident
-entered through that CAD's own screen, and every field that would not map is
-in GAPS.md.
-*Not in this milestone:* transport, the board, patches to the CAD.
+*Why first:* it tests the least-tested assumption. So far the only sources are
+synthetic scenarios written alongside `seamline-map`.
+*Candidate evaluation (2026-12-03, from raw repos):*
+- **TicketsCAD v4 (recommended first):** 2-container stack (`mariadb:11` +
+  local PHP/Apache `app`, optional `scheduler`), auto-installs schema and
+  seeds demo types/units (`NEWUI_SEED_DEMO=true`), **immediate** signed
+  outbound webhooks (`X-Webhook-Signature-V2` HMAC-SHA256, replay-safe; only
+  retries use the 1-minute scheduler) plus a Bearer-token External REST API v1
+  (`incidents.php`, `assignments.php`, `incident-actions.php`, `responders.php`).
+  Rootless `podman` is confirmed available on this machine.
+- **Resgrid Core (deferred to later):** 9-container stack (MSSQL Express,
+  Redis, RabbitMQ, MongoDB, ELK, plus 4 .NET services with hardcoded subnet
+  IPs and 2–5 minute wait timers). Richer domain model and NERIS support, but
+  far heavier for a first reproducible container test harness.
+*Outcome:* an incident entered through unmodified TicketsCAD v4 running in
+local `podman` containers triggers a `seamline-ticketscad` adapter (webhook
+trigger + External API v1 snapshot fetch -> `seamline-map`), emitting EIDOs
+that pass `seamline check` and `scripts/validate-pidf-xsd.sh`.
+*Proposed exit test:* an automated run creates an incident, assigns a unit,
+adds a note, and closes it in TicketsCAD v4; every emitted EIDO passes
+`seamline check` (0 schema errors, 0 rule failures) and XSD validation, and
+every field that would not map cleanly is recorded in `docs/GAPS.md`.
+*Not in this milestone:* transport, the board, patches to TicketsCAD.
 
 ### M2. Moving EIDOs between systems
 
@@ -178,6 +196,9 @@ This is more than an experiment when all of these hold:
 | 2026-11-30 | The schema-dependent tests and CLI fail closed when the schema is absent, unless waived on purpose (`SEAMLINE_SKIP_SCHEMA_TESTS=1` or `--no-schema`) | `nena_schema.rs`, `seamline-cli` |
 | 2026-11-30 | M1 (real external CAD source) comes ahead of M2 (transport) and M3 (board); checker + mapping + gap register are primary deliverables | `docs/ROADMAP.md` |
 | 2026-11-30 | Every checker rule must have a planted defect in `mutate::MUTATIONS`, enforced by unit test | `crates/seamline-check/src/mutate.rs` |
+| 2026-12-03 | Reusable mapping (`mapping_version = 1`) and adapter live in `seamline-map`, separate from synthetic scenarios in `seamline-sim` | `docs/ARCHITECTURE.md` |
+| 2026-12-03 | Validate emitted PIDF-LO payloads independently against authoritative IETF/IANA/OGC XSDs via `xmllint` | `scripts/validate-pidf-xsd.sh` |
+| 2026-12-03 | Select TicketsCAD v4 over Resgrid Core as the first M1 container source (2 containers + immediate signed webhooks + REST v1 vs. 9-container stack) | M1 candidate evaluation |
 
 ## Open, and the owner's to decide
 

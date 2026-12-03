@@ -1,13 +1,13 @@
-//! Turns one incident from the local feed into an EIDO, using a mapping file.
+//! Turns one [`SourceIncident`] into an EIDO, using a [`Mapping`].
 //!
 //! Three rules hold throughout:
 //!
 //! - Every local code travels beside its common value; nothing local is lost.
 //! - A local code the mapping does not cover stops the conversion, with every
-//!   such code listed. The adapter never guesses and never drops data
-//!   quietly.
-//! - Identifiers are derived from the local incident number, so every EIDO
-//!   about the same incident names its parts the same way.
+//!   such code listed. The adapter never guesses and never drops data quietly.
+//! - Identifiers are derived deterministically from the local incident number,
+//!   scoped by agency, and verified unique so the adapter can never emit
+//!   duplicate `$id`s.
 
 use std::collections::BTreeSet;
 
@@ -20,8 +20,8 @@ use seamline_eido::pidf::{self, CivicAddress, GeoPoint, PidfError};
 use seamline_eido::registry::{AgencyRole, LocationType, RegistryError};
 use time::OffsetDateTime;
 
-use crate::local::{LocalAddress, LocalIncident};
 use crate::mapping::Mapping;
+use crate::source::{SourceAddress, SourceIncident};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AdaptError {
@@ -40,7 +40,7 @@ pub enum AdaptError {
 }
 
 /// Everything in `incident` that `mapping` has no entry for.
-fn unmapped(incident: &LocalIncident, mapping: &Mapping) -> Vec<String> {
+fn unmapped(incident: &SourceIncident, mapping: &Mapping) -> Vec<String> {
     let mut missing = BTreeSet::new();
     let mut need = |present: bool, table: &str, code: &str| {
         if !present {
@@ -106,7 +106,7 @@ fn register_id(used: &mut BTreeSet<String>, id: String) -> Result<String, AdaptE
     }
 }
 
-fn to_civic(country: &str, address: &LocalAddress) -> CivicAddress {
+fn to_civic(country: &str, address: &SourceAddress) -> CivicAddress {
     CivicAddress {
         country: country.to_owned(),
         a1: Some(address.state.clone()),
@@ -117,6 +117,8 @@ fn to_civic(country: &str, address: &LocalAddress) -> CivicAddress {
         sts: address.street_type.clone(),
         pod: address.post_direction.clone(),
         hno: address.number.clone(),
+        hns: address.house_number_suffix.clone(),
+        lmk: address.landmark.clone(),
         loc: address.location_detail.clone(),
         flr: address.floor.clone(),
         nam: address.place_name.clone(),
@@ -127,7 +129,7 @@ fn to_civic(country: &str, address: &LocalAddress) -> CivicAddress {
 }
 
 /// Converts `incident` to an EIDO describing its state at `incident.updated_at`.
-pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, AdaptError> {
+pub fn to_eido(incident: &SourceIncident, mapping: &Mapping) -> Result<Eido, AdaptError> {
     let missing = unmapped(incident, mapping);
     if !missing.is_empty() {
         return Err(AdaptError::Unmapped(missing));
@@ -184,8 +186,6 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
         if mapped.agency_id == source.agency_id {
             continue;
         }
-        // An agency joins the incident when its first unit is assigned, and
-        // nothing about it changes afterwards.
         let joined = incident
             .units
             .iter()
@@ -243,7 +243,7 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
     }
 
     // A component made by this CAD, last touched by the specified agent
-    // (defaulting to the dispatcher who made the incident's latest change;
+    // (defaulting to the operator who made the incident's latest change;
     // docs/GAPS.md, G-11).
     let mut part_by =
         |suffix: &str, at: OffsetDateTime, by: Reference| -> Result<Prologue, AdaptError> {
@@ -259,7 +259,7 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
             })
         };
 
-    // Location: one place, as an address, coordinates, or both.
+    // Location: one place, as an address, coordinates (2D or 3D), or both.
     let civic = incident
         .address
         .as_ref()
@@ -268,6 +268,7 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
         (Some(latitude), Some(longitude)) => Some(GeoPoint {
             latitude,
             longitude,
+            altitude_meters: incident.altitude_meters,
         }),
         (None, None) => None,
         _ => return Err(AdaptError::IncompleteCoordinates),
@@ -284,6 +285,17 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
         let cs_civic = to_civic(source.country.as_str(), cs);
         cross_streets.push(pidf::location(&entity, "Manual", Some(&cs_civic), None)?);
     }
+    let mut intersecting_streets = Vec::with_capacity(incident.intersecting_streets.len());
+    for is in &incident.intersecting_streets {
+        let is_civic = to_civic(source.country.as_str(), is);
+        intersecting_streets.push(pidf::location(&entity, "Manual", Some(&is_civic), None)?);
+    }
+    let location_description = incident.location_description.clone().or_else(|| {
+        incident
+            .address
+            .as_ref()
+            .and_then(|address| address.place_name.clone())
+    });
     let location = Location {
         prologue: part_by("loc1", loc_at, loc_agent)?,
         location_type_description_registry_text: LocationType::new("CurrentIncident")?,
@@ -294,8 +306,9 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
             point,
             point_method,
         )?),
-        location_description_text: incident.address.as_ref().and_then(|a| a.place_name.clone()),
+        location_description_text: location_description,
         cross_street_by_value: cross_streets,
+        intersecting_street_by_value: intersecting_streets,
     };
 
     // Notes, in narrative order.
@@ -335,7 +348,7 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
     }
     let mut dispatches = Vec::new();
     for code in &responding {
-        let assigned: Vec<(&crate::local::LocalUnit, &EmergencyResource)> = incident
+        let assigned: Vec<(&crate::source::SourceUnit, &EmergencyResource)> = incident
             .units
             .iter()
             .zip(&units)
@@ -417,7 +430,7 @@ pub fn to_eido(incident: &LocalIncident, mapping: &Mapping) -> Result<Eido, Adap
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scenario;
+    use crate::source::{SourceNote, SourceUnit};
     use time::macros::datetime;
 
     const MAPPING: &str = include_str!("../../../fixtures/mappings/harlow-county-911.toml");
@@ -426,52 +439,62 @@ mod tests {
         Mapping::from_toml(MAPPING).unwrap_or_else(|error| panic!("{error}"))
     }
 
-    fn timeline() -> Vec<LocalIncident> {
-        scenario::structure_fire(1, datetime!(2026-03-14 02:38:12 -5))
-    }
-
-    #[test]
-    fn every_stage_of_the_fire_passes_every_rule() -> Result<(), Box<dyn std::error::Error>> {
-        let mapping = mapping();
-        for stage in timeline() {
-            let eido = serde_json::to_value(to_eido(&stage, &mapping)?)?;
-            let failed: Vec<String> = seamline_check::rules::check(&eido)
-                .into_iter()
-                .filter(|rule| {
-                    rule.status == seamline_check::Status::Fail
-                        || rule.status == seamline_check::Status::Warn
-                })
-                .map(|rule| format!("{} {}", rule.id, rule.detail))
-                .collect();
-            assert!(failed.is_empty(), "stage {}: {failed:?}", stage.status);
+    fn sample_incident() -> SourceIncident {
+        let t0 = datetime!(2026-03-14 02:38:12 -5);
+        let t1 = datetime!(2026-03-14 02:39:17 -5);
+        SourceIncident {
+            incident_number: "F2026-004417".to_owned(),
+            nature_code: "STRF".to_owned(),
+            nature_text: "STRUCTURE FIRE".to_owned(),
+            priority: "P1".to_owned(),
+            status: "ONS".to_owned(),
+            dispatch_group: Some("FD-NORTH".to_owned()),
+            address: Some(SourceAddress {
+                number: Some("418".to_owned()),
+                house_number_suffix: Some("B".to_owned()),
+                prefix_direction: Some("North".to_owned()),
+                street: "Granary".to_owned(),
+                street_type: Some("Street".to_owned()),
+                city: "Riverbend".to_owned(),
+                county: Some("Harlow".to_owned()),
+                state: "KS".to_owned(),
+                postal_code: Some("67401".to_owned()),
+                place_name: Some("Riverbend Feed & Grain".to_owned()),
+                ..SourceAddress::default()
+            }),
+            location_description: None,
+            cross_streets: Vec::new(),
+            intersecting_streets: Vec::new(),
+            latitude: Some(38.5012),
+            longitude: Some(-98.2507),
+            altitude_meters: None,
+            coordinates_method: Some("Manual".to_owned()),
+            location_updated_at: Some(t0),
+            location_updated_by: Some("CT2".to_owned()),
+            units: vec![SourceUnit {
+                id: "E41".to_owned(),
+                kind: "ENG".to_owned(),
+                status: "ONS".to_owned(),
+                agency: "RFD".to_owned(),
+                dispatched_at: t1,
+                status_at: t1,
+            }],
+            notes: vec![SourceNote {
+                sequence: 1,
+                at: t0,
+                by: "CT2".to_owned(),
+                text: "Smoke showing".to_owned(),
+            }],
+            dispositions: Vec::new(),
+            created_at: t0,
+            updated_at: t1,
+            updated_by: "D07".to_owned(),
         }
-        Ok(())
-    }
-
-    #[test]
-    fn the_same_incident_keeps_the_same_identifiers() -> Result<(), Box<dyn std::error::Error>> {
-        let mapping = mapping();
-        let stages = timeline();
-        let on_scene = to_eido(&stages[3], &mapping)?;
-        let closed = to_eido(&stages[5], &mapping)?;
-        assert_eq!(on_scene.prologue.id, closed.prologue.id);
-        assert_eq!(
-            on_scene.prologue.id,
-            "urn:emergency:uid:incidentid:f2026004417:cad.harlowcounty911.example"
-        );
-        let ids = |eido: &Eido| -> Vec<String> {
-            eido.emergency_resource_component
-                .iter()
-                .map(|unit| unit.prologue.id.clone())
-                .collect()
-        };
-        assert_eq!(ids(&on_scene), ids(&closed));
-        Ok(())
     }
 
     #[test]
     fn local_codes_travel_beside_the_common_ones() -> Result<(), Box<dyn std::error::Error>> {
-        let eido = serde_json::to_value(to_eido(&timeline()[3], &mapping())?)?;
+        let eido = serde_json::to_value(to_eido(&sample_incident(), &mapping())?)?;
         let incident = &eido["incidentComponent"];
         assert_eq!(incident["incidentTypeInternalCode"], "STRF");
         assert_eq!(incident["incidentTypeCommonRegistryText"], "FSTRU");
@@ -487,7 +510,7 @@ mod tests {
 
     #[test]
     fn an_unmapped_code_stops_the_conversion_and_is_named() {
-        let mut stage = timeline()[3].clone();
+        let mut stage = sample_incident();
         stage.nature_code = "ZZZ".to_owned();
         stage.units[0].status = "QRT".to_owned();
         let message = to_eido(&stage, &mapping())
@@ -501,7 +524,7 @@ mod tests {
     #[test]
     fn two_agencies_with_the_same_unit_name_do_not_collide()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut stage = timeline()[3].clone();
+        let mut stage = sample_incident();
         let mut duplicate_name = stage.units[0].clone();
         duplicate_name.agency = "HEMS".to_owned();
         duplicate_name.kind = "MED".to_owned();
@@ -519,7 +542,7 @@ mod tests {
     #[test]
     fn real_world_unit_and_operator_names_sanitize_cleanly()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut stage = timeline()[3].clone();
+        let mut stage = sample_incident();
         stage.units[0].id = "Engine 41".to_owned();
         stage.updated_by = "DOMAIN\\jdoe".to_owned();
         let eido = serde_json::to_value(to_eido(&stage, &mapping())?)?;
@@ -548,9 +571,8 @@ mod tests {
                 agency_type: map.source.agency_type.clone(),
             },
         );
-        let mut stage = timeline()[3].clone();
+        let mut stage = sample_incident();
         stage.units[0].agency = "SELF".to_owned();
-        // Also test collision with dispatcher login on the source agency.
         stage.units[0].id = stage.updated_by.clone();
         let eido = to_eido(&stage, &map)?;
         let roles: Vec<&str> = eido.agency_component.as_slice()[0]
@@ -575,11 +597,15 @@ mod tests {
     fn coordinates_only_and_half_coordinates_are_handled_strictly()
     -> Result<(), Box<dyn std::error::Error>> {
         let map = mapping();
-        let mut coords_only = timeline()[0].clone();
+        let mut coords_only = sample_incident();
         coords_only.address = None;
-        coords_only.cross_streets.clear();
+        coords_only.altitude_meters = Some(412.5);
         coords_only.coordinates_method = Some("GPS".to_owned());
         let eido = serde_json::to_value(to_eido(&coords_only, &map)?)?;
+        let loc_xml = eido["locationComponent"][0]["locationByValue"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(loc_xml.contains("EPSG::4979"));
         let failed: Vec<String> = seamline_check::rules::check(&eido)
             .into_iter()
             .filter(|rule| rule.status == seamline_check::Status::Fail)
@@ -587,7 +613,7 @@ mod tests {
             .collect();
         assert!(failed.is_empty(), "{failed:?}");
 
-        let mut half = timeline()[0].clone();
+        let mut half = sample_incident();
         half.longitude = None;
         assert!(matches!(
             to_eido(&half, &map),
@@ -598,7 +624,7 @@ mod tests {
 
     #[test]
     fn duplicate_normalized_units_in_same_agency_fail_explicitly() {
-        let mut stage = timeline()[3].clone();
+        let mut stage = sample_incident();
         let mut dup = stage.units[0].clone();
         dup.id = "E-41".to_owned();
         stage.units.push(dup);

@@ -138,21 +138,88 @@ and 3, not two location components that a receiver could not tell apart.
 *Choice:* send it as `CurrentIncident`, since an EIDO states what the sender
 knows now.
 
-**G-20. Nothing independent checks what is inside a location.**
-NENA's schema treats a location by value as plain text, so only this project's
-own rules look inside it: that the XML is well formed (R3) and holds an
-address or a shape (S12). The PIDF-LO written here has not been validated
-against the PIDF-LO schemas, and no receiving system has read it. The element
-order follows the schema in RFC 5139.
-*Open:* validate against the IETF schemas, and against a real receiver.
+**G-20. PIDF-LO validation against the IETF/OGC XSD schemas.**
+NENA's OpenAPI schema treats `locationByValue`, `crossStreetByValue` and
+`intersectingStreetByValue` as plain strings, so JSON Schema validation never
+looks inside them. This project adds well-formedness (`R3`) and
+address-or-shape (`S12`) rules in Rust, plus an independent offline XSD
+validator (`scripts/validate-pidf-xsd.sh`) running `xmllint` (`libxml2`)
+against the authoritative RFC 3863 (`pidf.xsd`), RFC 4479 (`data-model.xsd`),
+RFC 4119 (`geopriv10.xsd`, `basicPolicy.xsd`), RFC 5139 (`civicAddr.xsd`) and
+OGC GML 3.1.1 (`gml.xsd`) schemas fetched into git-ignored `vendor-ietf/`.
+*Measured here:* all 24 PIDF-LO payloads emitted across the 12 snapshots of
+both scenarios (`fire` and `overpass`, including 2D `EPSG::4326`, 3D
+`EPSG::4979`, `<ca:LMK>`, `<ca:LOC>`, `crossStreetByValue` and
+`intersectingStreetByValue`) validate with 0 errors. Running the exact same
+XSD validator against NENA's own `Sample call transfer EIDO.json` fails: its
+`<dm:device id="target123-1">` omits the mandatory RFC 4479 `<dm:deviceID>`
+child element.
+*Open:* test emitted PIDF-LOs against a real receiving NG9-1-1 / CAD system.
 
 **G-24. NENA CLDXF requires spelled-out street elements; real CADs abbreviate.**
 NENA-STA-004 (CLDXF) spells out street directionals and types (`North`,
-`Street`) rather than USPS/CAD abbreviations (`N`, `ST`). Most CAD exports
-carry abbreviated or unparsed street strings.
-*Choice:* the synthetic scenario emits CLDXF-compliant spelled-out values
-(`North`, `Street`, `West`), and real-source adapters (M1+) will have to
-document whether they pass raw CAD tokens through or expand them.
+`Street`) rather than USPS/CAD abbreviations (`N`, `ST`). In practice, even
+production NG9-1-1-aware consolidated CAD geofiles carrying `SITE_NGUID`
+identifiers still store abbreviated prefixes/suffixes (`N`, `NE`, `SW`) and
+2–4 character street types (`ST`, `AVE`, `RD`, `BLVD`), alongside house-number
+suffixes (`<ca:HNS>`), building/unit numbers, common place names and up to
+five alternate street names per segment.
+*Choice:* `seamline-eido` supports `<ca:HNS>`, `<ca:LMK>`, `<ca:LOC>`,
+`<ca:FLR>`, `<ca:BLD>` and `<ca:UNIT>` in RFC 5139 order; the synthetic
+scenarios emit CLDXF-compliant spelled-out values (`North`, `Street`, `West`).
+Real-source adapters (M1+) must state whether they pass raw CAD tokens through
+or expand them via a USPS-to-CLDXF table.
+
+**G-25. Grade-separated overpasses, directional freeways, ramps, mileposts and rail corridors.**
+In a consolidated CAD geofile, hundreds of street segments are grade-separated
+stacked segments (overpasses crossing surface streets at identical 2D
+coordinates), divided limited-access carriageways split by direction of travel
+(`NB`/`SB`/`EB`/`WB`), named ramps, highway/transit mileposts and railroad
+corridors. RFC 5139 `<ca:civicAddress>` was designed for buildings and has no
+structured elements for travel direction, ramp ID, milepost number or grade
+level; 2D `EPSG::4326` points erase elevation completely.
+*Choice:* support optional 3D WGS 84 coordinates (`urn:ogc:def:crs:EPSG::4979`
+per RFC 5491 section 5.2.1) when altitude is known, carry corridor/deck/lane/
+milepost detail in `<ca:LMK>`, `<ca:LOC>` and `locationDescriptionText`, and
+link surface roads underneath via `crossStreetByValue` /
+`intersectingStreetByValue`. Receiving CADs still cannot parse deck/lane
+semantics from structured fields alone.
+
+**G-26. Per-street-side and per-address jurisdiction overrides.**
+Real consolidated CAD geofiles routinely split municipality and agency
+jurisdiction between the left and right sides of a street segment (or lanes on
+a corridor), apply explicit Police/Fire overrides to thousands of individual
+segments and specific buildings, and flag border corridors for automatic
+multi-agency response. A receiving system cannot reliably infer responding
+jurisdictions from coordinates or simple polygon lookup alone.
+*Choice:* treat the sending CAD as authoritative for resolved agency and unit
+assignments and carry all involved agencies explicitly in `agencyComponent`
+and `dispatchComponent`.
+
+**G-27. Non-aligned multi-discipline boundaries vs. EIDO's single owner and single dispatch group.**
+In a consolidated Police/Fire/EMS center, Police boundaries, Fire response
+districts, EMS zones and specialty-unit zones (e.g. K9 fallback chains) do not
+align 1-to-1; a single freeway overpass crash can involve State Patrol on the
+deck, Municipal PD underneath, a Fire District and County EMS—each on separate
+beats, boxes and radio talkgroups. Yet EIDO allows at most one
+`incidentOwningAgencyIndicator: true` (R10), has no `"Primary"` or
+`"Jurisdictional"` value in `EIDO-AgencyRole` (3.1), and offers a single
+scalar `beatOrDispatchGroupText` string on `incidentComponent`.
+*Choice:* keep the consolidated dispatch center as `incidentOwningAgencyIndicator: true`
+(owner of the CAD incident record), include every responding agency with its
+own `dispatchComponent`, and note the single `beatOrDispatchGroupText`
+limitation explicitly.
+
+**G-28. Partial-discipline clearances and per-agency dispositions on joint calls.**
+On a multi-discipline incident, Fire and EMS routinely clear or transport well
+before Police finish a crash investigation or report. EIDO attaches
+`dispositionComponent` to `incidentComponent` rather than to individual
+`dispatchComponent` or `agencyComponent` entries, so multi-agency dispositions
+share one flat list with only a single `dispositionPrimaryIndicator` boolean.
+*Choice:* represent partial-discipline clearance through unit statuses
+(`Cleared` / `Transporting` while Police units remain `OnScene`) and record
+all closing disposition codes in order on `incidentComponent` at close,
+leaving per-agency disposition attribution as an open EIDO limitation.
 
 ## Mapping local codes to common ones
 
@@ -215,8 +282,9 @@ untrusted and sanitize or strip HTML before rendering in a browser
   and the board that subscribes: M2 and M3.
 - Requests for service between centers, the write path: defined by the same
   conveyance standard.
-- A real CAD as a source: split reusable mapping/adapter code out of
-  `seamline-sim`, then add a source adapter module and mapping file (M1).
+- A real CAD as a source: reusable mapping and adapter code now lives in
+  `seamline-map`; M1 adds a dedicated source adapter crate and mapping file
+  against TicketsCAD v4 without patching that CAD.
 - CAD to mobile and operational CAD to records: no universal protocol exists
   for CAD-to-MDT or live CAD↔RMS workflows (though EIDO itself, plus NERIS,
   NEMSIS and NIBRS/NIEM, cover pieces of downstream reporting). Out of scope

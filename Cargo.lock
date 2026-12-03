@@ -822,6 +822,7 @@ dependencies = [
  "clap",
  "seamline-check",
  "seamline-eido",
+ "seamline-map",
  "seamline-sim",
  "serde",
  "serde_json",
@@ -839,7 +840,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "seamline-sim"
+name = "seamline-map"
 version = "0.1.0"
 dependencies = [
  "seamline-check",
@@ -849,6 +850,17 @@ dependencies = [
  "thiserror",
  "time",
  "toml",
+]
+
+[[package]]
+name = "seamline-sim"
+version = "0.1.0"
+dependencies = [
+ "seamline-check",
+ "seamline-eido",
+ "seamline-map",
+ "serde_json",
+ "time",
 ]
 
 [[package]]

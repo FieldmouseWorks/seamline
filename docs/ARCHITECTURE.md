@@ -11,14 +11,17 @@ for those milestones is written. Direction and milestones live in
 ```text
   External CAD / Simulator
             |
-            v  (source-specific payload: JSON, webhook, REST, export)
-      Source Adapter  +  Agency Mapping File (TOML)
+            v  (source-specific payload: webhook trigger + REST snapshot, JSON, export)
+      Source Adapter  ->  seamline-map (SourceIncident + Mapping v1)
             |
             v  (EIDO JSON, NENA-STA-021.1b — the only format across the seam)
-      seamline-check  (OpenAPI schema + 28 rules + mutation self-test)
+      seamline-check  (OpenAPI schema + 28 rules + 35-defect self-test)
             |
-            v  (M2: NENA-STA-024 WebSocket subscribe/notify over mTLS)
-      Shared Board    (M3: view-only multi-source web view)
+            v  (independent XSD check: scripts/validate-pidf-xsd.sh via libxml2)
+      Transport (M2: NENA-STA-024 WebSocket subscribe/notify over mTLS)
+            |
+            v
+      Shared Board (M3: view-only multi-source web view)
 ```
 
 Only EIDO crosses between systems. Local agency codes travel alongside their
@@ -26,50 +29,46 @@ common registry values inside EIDO so nothing local is lost.
 
 ## Crate boundaries
 
-### Current workspace (M0)
+### Current workspace (5 crates)
 
 | Crate | Owns | Depends on |
 |---|---|---|
-| `seamline-eido` | Typed EIDO profile (`model`), validated identifiers (`ids`), PIDF-LO writer (`pidf`), and Chapter 3 code lists (`registry`, `registry_data`). | `serde`, `time`, `thiserror` |
-| `seamline-check` | Independent raw-JSON conformance checker: NENA OpenAPI schema loader (`schema`), 28 text rules (`rules`), and mutation self-test (`mutate`). Uses **only** `seamline-eido::registry` static code lists — never `seamline-eido`'s model structs or ID builders (ROADMAP Rule 6). | `seamline-eido` (code lists only), `jsonschema`, `roxmltree`, `serde-saphyr`, `sha2`, `time` |
-| `seamline-sim` | Currently holds both the fictional incident generator (`scenario`, `local`) and the TOML mapping/adapter (`mapping`, `adapter`). | `seamline-eido`, `toml`, `serde`, `time` |
-| `seamline-cli` | The `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`. | `seamline-check`, `seamline-eido`, `seamline-sim`, `clap`, `anyhow` |
+| `seamline-eido` | Typed EIDO profile (`model`), validated identifiers (`ids`), RFC 5139/5491 2D & 3D PIDF-LO writer (`pidf`), and Chapter 3 code lists (`registry`, `registry_data`). | `serde`, `time`, `thiserror` |
+| `seamline-check` | Independent raw-JSON conformance checker: NENA OpenAPI schema loader (`schema`), 28 text rules (`rules`), and 35-defect self-test (`mutate`). Uses **only** `seamline-eido::registry` static code lists — never `seamline-eido`'s model structs or ID builders (ROADMAP Rule 6). | `seamline-eido` (code lists only), `jsonschema`, `roxmltree`, `serde`, `serde_json`, `serde-saphyr`, `sha2`, `time` |
+| `seamline-map` | Reusable source-agnostic translation layer: versioned TOML mapping files (`mapping_version = 1`), `SourceIncident` model (`source`), and collision-checked `to_eido` adapter (`adapter`). Zero dependency on synthetic fixtures. | `seamline-eido`, `toml`, `serde`, `thiserror`, `time` |
+| `seamline-sim` | Purely synthetic multi-discipline scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`) and end-to-end schema integration tests. | `seamline-map`, `time` |
+| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`. | `seamline-check`, `seamline-eido`, `seamline-map`, `seamline-sim`, `clap`, `anyhow` |
 
-### Planned M1 split (before adding a real CAD adapter)
+### M1 external source adapter boundary
 
-Before implementing the first external CAD adapter in M1, split reusable
-mapping and normalized-source primitives out of `seamline-sim`:
+Real CAD integrations live in their own source crate(s) (starting with
+`seamline-ticketscad` in M1) depending on `seamline-map`, never `seamline-sim`:
 
-- **`seamline-map`** (or `seamline-adapt`): reusable TOML mapping file loader,
-  common normalized incident/location/unit structs, and the `to_eido` adapter
-  with deterministic collision-checked ID derivation.
-- **`seamline-sim`**: purely synthetic fixtures and repeatable scenario
-  generators (`structure_fire`, plus a second fictional agency with distinct
-  local codes).
-- **Source adapter crate(s)** (e.g. `seamline-ticketscad` or `seamline-resgrid`):
-  translate one external CAD's native webhooks/REST payloads into the
-  normalized incident shape (or directly to `seamline-eido` types) and apply
-  an agency's mapping file without patching the upstream CAD.
+- **Why trigger-then-fetch (not delta-only):** EIDO is always a complete
+  current-state snapshot (`GAPS.md`, G-16), whereas CAD webhooks (including
+  TicketsCAD v4's `incident.updated` / `incident.note_added`) emit incremental
+  deltas. The M1 adapter verifies signed webhooks (`X-Webhook-Signature-V2`,
+  `X-Webhook-Timestamp`, `X-Webhook-Delivery`) as a real-time trigger, then
+  fetches the authoritative current incident, unit assignments and notes from
+  TicketsCAD's External REST API v1 (`incidents.php`, `assignments.php`,
+  `incident-actions.php`), normalizes into `seamline_map::SourceIncident`, and
+  emits EIDO through `seamline_map::to_eido`.
+- **No upstream patches:** external CADs run unmodified in local containers
+  (`podman`). Anything their schema cannot express cleanly goes into
+  `docs/GAPS.md`.
 
-This prevents every real source adapter from depending on synthetic test
-scenarios.
+## Mapping file contract (`mapping_version = 1`)
 
-## Mapping file contract
-
-- Format: human-readable TOML with `#[serde(deny_unknown_fields)]` so typos in
-  section or key names fail loudly on load.
+- Format: human-readable TOML with `mapping_version = 1` required at the top
+  and `#[serde(deny_unknown_fields)]` so typos or incompatible future schema
+  versions fail loudly on load.
 - Every common value (incident types, statuses, priorities, unit types, unit
   statuses, dispositions, ISO 3166-1 alpha-2 country code, agency/element
-  domains) is validated against its registry or syntax rule when the file is
-  read — never deferred to runtime emission.
-- Any local code encountered in an incident that has no entry in the mapping
-  file stops conversion and lists every unmapped code by section and value.
-- Lookup support: `seamline codes [registry] [--filter <text>]` exposes all
-  embedded Chapter 3 code lists from the CLI so mapping authors can check valid
-  common values without reading Rust source files.
-- Future evolution (M1+): add an explicit `mapping_version = 1` header once a
-  second real source confirms what optional fields (e.g. default coordinate
-  method, address normalization rules, fallback/ignore lists) real centers need.
+  domains) is validated when the file is read — never deferred to emission.
+- Any local code encountered in an incident that has no entry stops conversion
+  and lists every unmapped code by section and value.
+- Lookup support: `seamline codes [registry] [--filter <text>]` exposes all 12
+  embedded Chapter 3 code lists from the CLI.
 
 ## Checker contract (`seamline check`)
 
@@ -91,6 +90,10 @@ CI):
 - **Wire size accuracy:** `check_bytes` checks the exact input byte length
   against STA-024's 10 MiB limit (`R12`), rather than compact re-serialized
   JSON.
+- **Independent XML Schema validation:** `scripts/validate-pidf-xsd.sh` runs
+  `xmllint --nonet --schema` against fetched IETF/IANA/OGC XSDs (`vendor-ietf/`,
+  git-ignored) so PIDF-LO conformance rests on an external XSD engine, not
+  only Rust XML well-formedness checks.
 - **Self-test invariant:** a unit test in `seamline-check` asserts that every
   rule in `rules::ALL` has at least one planted defect in `mutate::MUTATIONS`,
   making ROADMAP Rule 7 machine-enforced.
@@ -98,7 +101,7 @@ CI):
 ## Security and trust boundaries (M2 & M3)
 
 Even though Seamline handles only synthetic data during development, the
-reference implementation must model real operational trust boundaries from the
+reference implementation models real operational trust boundaries from the
 start:
 
 1. **Pre-parse size limits (M2):** enforce the 10 MiB EIDO cap (and STA-024's
@@ -117,4 +120,4 @@ start:
 4. **View-only isolation (M3):** the board holds read-only subscriptions and
    exposes no write endpoints that mutate incidents in upstream CADs.
 5. **Repository hygiene:** no real agency names, real CAD exports, employer
-   details, CJI, or unlicensed NENA schema files enter git history.
+   details, CJI, or unlicensed external schemas enter git history.
