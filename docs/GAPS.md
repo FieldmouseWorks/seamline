@@ -310,7 +310,11 @@ TicketsCAD's two write paths behave differently:
 full from REST as the initial EIDO note(s), append webhook note text when
 present, never invent text for silent Web UI note events, and emit explicit
 fidelity warnings whenever a `note_preview` reaches 120 bytes or a Web UI note
-arrives without text.
+arrives without text. Dispatcher review (2026-12-03): always carry the full
+narrative whenever a source can provide it; when an upstream CAD truncates or
+omits notes with no API workaround, the M3 board must display an explicit
+incomplete/truncated-narrative indicator so a dispatcher never assumes they are
+reading the complete log.
 
 **G-31. `responder.status_changed` overloads `target_id` with `assign_id` and omits `ticket_id` and `responder_id`.**
 When a unit's assignment status changes via
@@ -378,6 +382,20 @@ private/link-local hosts unless explicitly listed in
 in `parse_webhook_event`, enforce a 1 MiB body cap and constant-time
 `X-Webhook-Signature-V2` + timestamp replay checks (`300s`) before JSON
 parsing, and deduplicate retries/replays by `X-Webhook-Delivery`.
+
+**G-36. Off-incident unit readiness (fleet status) vs. incident-scoped EIDOs.**
+In real dispatch operations, units have statuses even when not assigned to any
+call — available in quarters, available on radio, out of service mechanical,
+training, meal, shift change, unmanned. EIDO's `EIDO-SecondaryUnitStatus-Common`
+(3.10) includes many of those states (`Station`, `InService`, `OutofService`,
+`EquipmentIssues`, `Training`, `Meal`, `OffDuty`, `Unmanned`), and the OpenAPI
+schema leaves `incidentComponent` optional — yet the root EIDO `$id` is still
+defined as an Incident Tracking Identifier (`urn:emergency:uid:incidentid:...`,
+2.4), making standalone fleet readiness awkward to model as an incident object.
+*Choice:* Seamline's current profile is incident-scoped (every emitted EIDO
+describes one incident and the units attached to it); standalone off-call unit
+status monitoring is noted as a separate operational surface outside the
+incident-only profile for now.
 
 ## Not built yet, and where it attaches
 

@@ -165,19 +165,20 @@ errors, 0 rule failures, 0 warnings) and `scripts/validate-pidf-xsd.sh` (13/13
 valid, 0 failures); `cargo test --workspace` passes 47/47 offline tests
 including captured wire replay; every mismatch is recorded in `GAPS.md`
 (`G-29`–`G-35`).
-*Dispatcher Reflect questions:*
-- TicketsCAD only exposes 3 coarse incident statuses (`Open`, `Scheduled`,
-  `Closed`) and leaves unit progression (`Dispatched` -> `EnRoute` -> `OnScene`
-  -> `Cleared`) on the units themselves (`G-34`). When viewing a neighbor's call
-  on a shared board, is seeing `Active` at the incident level plus exact unit
-  statuses sufficient, or would you expect the board to derive a display stage
-  from unit statuses?
-- When an upstream CAD's API cannot return full post-creation notes (truncating
-  API notes at 120 bytes or omitting Web UI note bodies, `G-30`), should a
-  shared board surface an explicit "narrative may be incomplete" badge on the
-  incident?
-- Confirm proceeding to **M2 (Moving EIDOs between systems via NENA-STA-024)**
-  as the next milestone (or pivot to a second external CAD source first).
+*Dispatcher Reflect judgement (2026-12-03):*
+- **Off-incident unit status vs. incident status:** units hold operational
+  statuses independent of any incident (available in quarters, available on
+  radio, out-of-service mechanical, training, etc.), which should not be
+  conflated with an incident's lifecycle stage. Recorded as `G-36` in
+  [GAPS.md](GAPS.md); on the M3 incident board, each call row will show its own
+  incident status alongside the statuses of its assigned units without erasing
+  that distinction.
+- **Truncated / missing narratives (`G-30`):** always prefer the complete
+  narrative when the source CAD provides it; where an upstream CAD truncates or
+  omits notes with no API workaround, the M3 board must display an explicit
+  badge/note warning that the narrative may be incomplete.
+- **Next milestone confirmation:** awaiting go-ahead for **M2 (Moving EIDOs
+  between systems via NENA-STA-024)**.
 *Not in this milestone:* transport, the board, patches to TicketsCAD.
 
 ### M2. Moving EIDOs between systems
@@ -241,6 +242,8 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Validate emitted PIDF-LO payloads independently against authoritative IETF/IANA/OGC XSDs via `xmllint` | `scripts/validate-pidf-xsd.sh` |
 | 2026-12-03 | Select TicketsCAD v4 over Resgrid Core as the first M1 container source (2 containers + immediate signed webhooks + REST v1 vs. 9-container stack) | M1 candidate evaluation |
 | 2026-12-03 | Combine verified webhook state (`IncidentStore`) with External API v1 REST fetches in `seamline-ticketscad` because TicketsCAD omits assignments and notes from `GET /incidents/<id>` | [GAPS.md](GAPS.md), G-29–G-31 |
+| 2026-12-03 | Carry full narratives whenever available; show an explicit truncated/incomplete-narrative badge on the M3 board when an upstream CAD cannot supply full notes | [GAPS.md](GAPS.md), G-30 |
+| 2026-12-03 | Keep Seamline's current profile incident-scoped and record off-incident fleet unit readiness separately rather than conflating fleet status with incident lifecycle | [GAPS.md](GAPS.md), G-36 |
 
 ## Open, and the owner's to decide
 
