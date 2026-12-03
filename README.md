@@ -18,7 +18,8 @@ not exist.
 | `seamline-check` | Independent raw-JSON checker against NENA's schema and 28 rules from the standard's text, plus a 35-defect self-test covering every rule. |
 | `seamline-map` | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, and collision-checked EIDO adapter. |
 | `seamline-sim` | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`). |
-| `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`). |
+| `seamline-ticketscad` | Live adapter for unmodified TicketsCAD v4 (`X-Webhook-Signature-V2` verification, External API v1 client, state bridge, civic/datetime normalization). |
+| `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`). |
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) holds the direction, the milestones and the decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) documents crate boundaries, CLI contracts and M2/M3 security boundaries.
@@ -53,14 +54,32 @@ scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json
 # On NixOS: nix-shell -p libxml2 --run "scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json"
 ```
 
+To stream live incidents from an unmodified TicketsCAD v4 instance via signed
+webhooks (`X-Webhook-Signature-V2`) and External API v1, or pull a single
+incident:
+
+```bash
+export TICKETSCAD_URL="http://127.0.0.1:18081"
+export TICKETSCAD_TOKEN="..."
+export TICKETSCAD_WEBHOOK_SECRET="..."
+
+cargo run -p seamline-cli -- ticketscad listen \
+  --bind 0.0.0.0:18082 \
+  --source-offset -05:00 \
+  --out out/ticketscad
+cargo run -p seamline-cli -- ticketscad pull --incident 1 --source-offset -05:00
+```
+
 Both `seamline check` and `seamline demo` fail closed if NENA's schema file is
 missing; pass `--schema <path>` to point at a copy elsewhere, or `--no-schema`
 to explicitly run the rules alone. The five schema-dependent tests also fail
 without it unless waived on purpose with `SEAMLINE_SKIP_SCHEMA_TESTS=1`.
 
-No real receiving CAD has ingested these EIDOs yet. They pass NENA's OpenAPI
-schema, all 28 rules, and `xmllint` against the authoritative IETF/OGC PIDF-LO
-XSDs; M1 tests against an unmodified external open-source CAD.
+M1 has proven live end-to-end EIDO generation from an unmodified external CAD
+(TicketsCAD v4 in rootless `podman`), with every emitted EIDO passing NENA's
+OpenAPI schema, all 28 rules, and `xmllint` against the authoritative IETF/OGC
+PIDF-LO XSDs. No real receiving CAD/EIDO consumer has ingested these payloads
+yet (M2/M3).
 
 ## The mapping file
 

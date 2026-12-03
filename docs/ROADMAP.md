@@ -1,7 +1,8 @@
 # Roadmap
 
-**Status: M0 technical fixes applied on 2026-11-30; direction and milestone
-order agreed, awaiting owner's dispatcher review and repo decisions below.**
+**Status: M0 technical fixes and M1 live external CAD integration (unmodified
+TicketsCAD v4) built and verified on 2026-12-03; awaiting owner's dispatcher
+review and repo decisions below.**
 This page owns direction, milestones and decisions; [ARCHITECTURE.md](ARCHITECTURE.md)
 owns crate boundaries and contracts; [GAPS.md](GAPS.md) owns the standards
 gaps and the choice made in each.
@@ -85,6 +86,42 @@ direction and goes in Decisions first.
   CAD. The owner's dispatcher review of the mapping files and generated EIDOs
   is still open.
 
+**M1: a source this project did not design — unmodified TicketsCAD v4** (2026-12-03, pending dispatcher sign-off).
+
+- Added `crates/seamline-ticketscad`, `fixtures/mappings/ticketscad-demo.toml`
+  (`mapping_version = 1`), and `seamline ticketscad (pull | listen)` CLI
+  subcommands.
+- Live proof: ran unmodified `openises/TicketsCAD` v4 (`mariadb:11` +
+  PHP/Apache) in rootless `podman` containers with zero upstream patches;
+  created an incident (`26-0005`, Structure Fire at `418 N Granary St,
+  Riverbend, KS` with coordinates and `address_about`), assigned two units
+  (`E41`, `M12`), stepped both through `responding -> on_scene -> clear`,
+  added an incident note, and closed the incident with disposition `1`
+  (`resolved`). Also tested one-shot REST pull (`seamline ticketscad pull`) and
+  verified unsigned webhooks receive `401 Unauthorized`.
+- Evidence: 12 signed outbound webhooks (`X-Webhook-Signature-V2`, HMAC-SHA256)
+  delivered live from container to `seamline ticketscad listen` (`http_status
+  200`, `11–48 ms`), emitting 12 EIDO snapshots plus 1 pulled EIDO (13 files
+  total). All 13 EIDOs passed `seamline check` (0 OpenAPI schema errors, 0 rule
+  failures, 0 warnings); `--self-test` on the closing EIDO detected 34 of 34
+  applied planted defects (1 skipped: `R10`, because TicketsCAD is single-org);
+  independent `xmllint` XSD validation (`scripts/validate-pidf-xsd.sh`) passed
+  all 13 PIDF-LO payloads with 0 failures. Workspace now has 47 passing offline
+  tests (including captured verbatim TicketsCAD v4 wire-shape replay and
+  signature verification) and zero Clippy warnings (`-D warnings`).
+- Findings: real-world integration uncovered 7 concrete external-CAD gaps
+  recorded in [GAPS.md](GAPS.md) (`G-29`–`G-35`), most notably External API v1
+  read/write asymmetry (assignments and notes have no `GET` endpoint), 120-byte
+  byte-oriented `note_preview` truncation on API notes and completely absent
+  note text on Web UI notes, `responder.status_changed` overloading `target_id`
+  with `assign_id` while omitting `ticket_id`/`responder_id`, and mixed UTC vs.
+  timezone-less local wall-clock timestamps inside the same webhook payload.
+- Limits: because TicketsCAD External API v1 has no `GET` for assignments or
+  notes, an adapter restart mid-incident loses pre-existing unit assignments
+  and action notes; fixed `--source-offset` does not automatically track DST
+  transitions; free-text street parsing is conservative US-only; no real
+  receiving EIDO consumer has ingested these EIDOs yet (M2/M3).
+
 ## Milestones
 
 Each milestone has one outcome, an exit test that is a command with an
@@ -104,7 +141,7 @@ gap list, and corrected what a dispatcher would not accept.
 *Exit test:* `cargo run -p seamline-cli -- demo --scenario fire --out out/fire`
 and `--scenario overpass --out out/overpass` exit 0 and print `35 of 35
 planted defects reported by the expected check`; `cargo test --workspace`
-passes all 39 tests; `scripts/validate-pidf-xsd.sh out/*/*.eido.json` reports
+passes all 47 tests; `scripts/validate-pidf-xsd.sh out/*/*.eido.json` reports
 0 failures.
 *Dispatcher questions:* are the unit status and incident status mappings in
 [Harlow County 911](../fixtures/mappings/harlow-county-911.toml) how you
@@ -113,30 +150,34 @@ consolidated dispatch center or the primary jurisdictional agency? Is anything
 a neighbor would need to see missing from an EIDO?
 *Not in this milestone:* new features.
 
-### M1. A source this project did not design
+### M1. A source this project did not design (built 2026-12-03, Reflect open)
 
-*Why first:* it tests the least-tested assumption. So far the only sources are
-synthetic scenarios written alongside `seamline-map`.
-*Candidate evaluation (2026-12-03, from raw repos):*
-- **TicketsCAD v4 (recommended first):** 2-container stack (`mariadb:11` +
-  local PHP/Apache `app`, optional `scheduler`), auto-installs schema and
-  seeds demo types/units (`NEWUI_SEED_DEMO=true`), **immediate** signed
-  outbound webhooks (`X-Webhook-Signature-V2` HMAC-SHA256, replay-safe; only
-  retries use the 1-minute scheduler) plus a Bearer-token External REST API v1
-  (`incidents.php`, `assignments.php`, `incident-actions.php`, `responders.php`).
-  Rootless `podman` is confirmed available on this machine.
-- **Resgrid Core (deferred to later):** 9-container stack (MSSQL Express,
-  Redis, RabbitMQ, MongoDB, ELK, plus 4 .NET services with hardcoded subnet
-  IPs and 2–5 minute wait timers). Richer domain model and NERIS support, but
-  far heavier for a first reproducible container test harness.
 *Outcome:* an incident entered through unmodified TicketsCAD v4 running in
-local `podman` containers triggers a `seamline-ticketscad` adapter (webhook
-trigger + External API v1 snapshot fetch -> `seamline-map`), emitting EIDOs
-that pass `seamline check` and `scripts/validate-pidf-xsd.sh`.
-*Proposed exit test:* an automated run creates an incident, assigns a unit,
-adds a note, and closes it in TicketsCAD v4; every emitted EIDO passes
-`seamline check` (0 schema errors, 0 rule failures) and XSD validation, and
-every field that would not map cleanly is recorded in `docs/GAPS.md`.
+local `podman` containers triggers `seamline-ticketscad` (verified
+`X-Webhook-Signature-V2` webhook + External API v1 REST fetch ->
+`seamline-map`), emitting EIDOs that pass `seamline check` and
+`scripts/validate-pidf-xsd.sh`.
+*Exit test (run 2026-12-03):* `seamline ticketscad listen --bind 0.0.0.0:18082
+--source-offset -05:00 --out out/ticketscad --stop-after-close` against
+unmodified TicketsCAD v4 in `podman` emitted 12 lifecycle EIDOs (plus 1
+`seamline ticketscad pull` EIDO); all 13 passed `seamline check` (0 schema
+errors, 0 rule failures, 0 warnings) and `scripts/validate-pidf-xsd.sh` (13/13
+valid, 0 failures); `cargo test --workspace` passes 47/47 offline tests
+including captured wire replay; every mismatch is recorded in `GAPS.md`
+(`G-29`–`G-35`).
+*Dispatcher Reflect questions:*
+- TicketsCAD only exposes 3 coarse incident statuses (`Open`, `Scheduled`,
+  `Closed`) and leaves unit progression (`Dispatched` -> `EnRoute` -> `OnScene`
+  -> `Cleared`) on the units themselves (`G-34`). When viewing a neighbor's call
+  on a shared board, is seeing `Active` at the incident level plus exact unit
+  statuses sufficient, or would you expect the board to derive a display stage
+  from unit statuses?
+- When an upstream CAD's API cannot return full post-creation notes (truncating
+  API notes at 120 bytes or omitting Web UI note bodies, `G-30`), should a
+  shared board surface an explicit "narrative may be incomplete" badge on the
+  incident?
+- Confirm proceeding to **M2 (Moving EIDOs between systems via NENA-STA-024)**
+  as the next milestone (or pivot to a second external CAD source first).
 *Not in this milestone:* transport, the board, patches to TicketsCAD.
 
 ### M2. Moving EIDOs between systems
@@ -199,6 +240,7 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Reusable mapping (`mapping_version = 1`) and adapter live in `seamline-map`, separate from synthetic scenarios in `seamline-sim` | `docs/ARCHITECTURE.md` |
 | 2026-12-03 | Validate emitted PIDF-LO payloads independently against authoritative IETF/IANA/OGC XSDs via `xmllint` | `scripts/validate-pidf-xsd.sh` |
 | 2026-12-03 | Select TicketsCAD v4 over Resgrid Core as the first M1 container source (2 containers + immediate signed webhooks + REST v1 vs. 9-container stack) | M1 candidate evaluation |
+| 2026-12-03 | Combine verified webhook state (`IncidentStore`) with External API v1 REST fetches in `seamline-ticketscad` because TicketsCAD omits assignments and notes from `GET /incidents/<id>` | [GAPS.md](GAPS.md), G-29–G-31 |
 
 ## Open, and the owner's to decide
 

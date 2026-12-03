@@ -271,6 +271,114 @@ never be read as markup. A receiver must still treat incoming notes as
 untrusted and sanitize or strip HTML before rendering in a browser
 (`docs/ARCHITECTURE.md`).
 
+## Real external CAD integration (M1: unmodified TicketsCAD v4)
+
+Observed directly against unmodified TicketsCAD v4 (`openises/TicketsCAD`)
+running in local rootless `podman` containers over its External API v1 and
+signed outbound webhooks (`X-Webhook-Signature-V2`). Zero patches were applied
+to TicketsCAD.
+
+**G-29. External API read/write asymmetry: assignments and notes cannot be fetched via REST.**
+`GET /api/external/v1/incidents/<id>` returns only the `ticket` row (`t.*`),
+`in_type_name` and `primary_responder_name` — no unit assignments and no
+incident action notes. `api/external/v1/assignments.php` accepts only
+`POST`/`PATCH`/`DELETE` (`405` on `GET`), and
+`api/external/v1/incident-actions.php` accepts only `POST` (`405` on `GET`).
+Because EIDO requires complete snapshots carrying every active unit and every
+active narrative note (2.15, G-16), a pure trigger-then-fetch adapter cannot
+reconstruct assignments or post-creation notes from REST alone — and a cold
+restart mid-incident loses pre-existing assignments and action notes.
+*Choice:* `seamline-ticketscad::state::IncidentStore` maintains per-incident
+assignments, notes and disposition slugs from the verified webhook stream and
+combines them with authoritative REST fetches of `incidents/<id>` and
+`responders/<id>`. `seamline ticketscad pull` documents that REST-only pulls
+carry only the `ticket` row and initial description.
+*Open:* durable local state or an upstream read endpoint in TicketsCAD would
+be needed for crash-safe restart recovery mid-incident.
+
+**G-30. Narrative note truncation (120 bytes) and missing text on Web UI notes.**
+Because External API v1 has no `GET` endpoint for action notes, the only
+source of post-creation narrative is the `incident.note_added` webhook — and
+TicketsCAD's two write paths behave differently:
+- Notes posted via External API v1 (`api/external/v1/incident-actions.php`)
+  emit `details.note_preview` truncated with PHP's byte-oriented
+  `substr($note, 0, 120)`. Confirmed on the live wire: a 175-byte note arrived
+  cut mid-word at byte 120, with characters 121+ unrecoverable via API.
+- Notes entered by a dispatcher in the Web UI (`api/incident-update.php`) emit
+  `details: {"ticket_id": N}` with no note text at all.
+*Choice:* include `ticket.description` (and distinct `ticket.comments`) in
+full from REST as the initial EIDO note(s), append webhook note text when
+present, never invent text for silent Web UI note events, and emit explicit
+fidelity warnings whenever a `note_preview` reaches 120 bytes or a Web UI note
+arrives without text.
+
+**G-31. `responder.status_changed` overloads `target_id` with `assign_id` and omits `ticket_id` and `responder_id`.**
+When a unit's assignment status changes via
+`PATCH /incidents/<id>/assignments/<aid>`, TicketsCAD emits
+`event_type: "responder.status_changed"` with `target_type: "responder"`,
+`target_id: <assign_id>`, and `details: {"assign_id": <aid>, "new_status": ...}`
+— omitting both `ticket_id` and `responder_id`.
+*Choice:* `IncidentStore` records an `assign_id -> (ticket_id, responder_id)`
+reverse index on `assign.created` so subsequent status webhooks resolve cleanly
+to the affected incident and unit, and emits a diagnostic warning if an unknown
+`assign_id` arrives from before adapter startup.
+
+**G-32. Mixed timezones inside the same CAD and the same webhook.**
+TicketsCAD webhook envelopes (`timestamp`, `data.event_time`) emit UTC
+RFC 3339 (`2026-12-03T17:45:20Z`), whereas `ticket` and `responder` columns
+(`date`, `problemstart`, `problemend`, `updated`, `status_updated`) and
+`details.problemend` emit timezone-less MySQL wall-clock strings
+(`2026-12-03 12:45:20`) in the install's `settings.timezone`
+(`America/New_York`, `-05:00` by default) — and unset dates may appear as
+`0000-00-00 00:00:00`.
+*Choice:* `--source-offset` (e.g. `-05:00`, defaulting to `+00:00`) makes the
+local wall-clock offset explicit, ignores `0000-00-00...` sentinels, and
+normalizes every timestamp in an emitted EIDO to one uniform RFC 3339 offset.
+*Open:* a fixed offset does not automatically cross DST transitions; IANA
+timezone support would be needed for long-running production deployments.
+
+**G-33. Single free-text `street` string vs. RFC 5139 / CLDXF structured civic elements.**
+TicketsCAD stores an incident's street address as one unparsed `street` string
+(`"418 N Granary St"`) plus `city`, `state` and `address_about`, with no
+`HNO`/`HNS`/`PRD`/`RD`/`STS`/`POD` columns, no postal code, and no country
+code; unset coordinates can appear as `null` or `(0.0, 0.0)`.
+*Choice:* `seamline-ticketscad::normalize::parse_street_address` applies a
+conservative US street parser (leading house number and optional suffix,
+optional pre/post directional and USPS street suffix expanded to CLDXF full
+words, `address_about` to `<ca:LOC>`, remaining tokens to `<ca:RD>`) and
+treats `(0.0, 0.0)` as absent coordinates with a warning. Free-text
+intersections, highway mileposts or non-US formats remain best-effort inside
+`<ca:RD>`.
+
+**G-34. Coarse status/severity scales, numeric-only `_by` and `disposition_id`, and single-org model.**
+TicketsCAD tickets carry only three status values (`1` Closed, `2` Open, `3`
+Scheduled — no incident-level `ResourcesAssigned`/`ResourcesEnroute`/
+`ResourcesOnscene`), three default severities (`0` Normal, `1` Medium, `2`
+High), numeric `_by` user IDs with no `/users` External API endpoint, numeric
+`disposition_id` on `GET /incidents/<id>` with no `/dispositions` endpoint
+(while `incident.status_changed` webhooks carry `details.disposition.code`),
+and a single-organization default (`org_id = 1`).
+*Choice:* map TicketsCAD's honest status labels (`Open`, `Scheduled`, `Closed`)
+and severities (`0`, `1`, `2`) in `fixtures/mappings/ticketscad-demo.toml`
+instead of synthesizing local statuses the CAD does not store; resolve numeric
+`_by` IDs through `(actor_id, actor_name)` pairs learned from webhooks
+(falling back to `user-<id>` on cold REST pull); accept both disposition slugs
+and numeric IDs in the mapping; and map units via `DEFAULT` (with `ORG-<id>`
+opt-in for multi-org installs).
+
+**G-35. Duplicate webhook event families and local TLS/SSRF configuration.**
+Subscribing with wildcards (`*` or `incident.*`) delivers both canonical audit
+events (`incident.status_changed`, `incident.closed`, `incident.note_added`)
+and legacy browser-refresh events (`incident.close`, `incident.update`,
+`incident.note`). Outbound webhooks also enforce an SSRF guard that blocks
+private/link-local hosts unless explicitly listed in
+`settings.webhook_url_allowlist`, and External API v1 rejects plain HTTP with
+`426 https_required` unless `external_api_require_tls = 0` for local testing.
+*Choice:* subscribe explicitly to canonical event names, ignore legacy aliases
+in `parse_webhook_event`, enforce a 1 MiB body cap and constant-time
+`X-Webhook-Signature-V2` + timestamp replay checks (`300s`) before JSON
+parsing, and deduplicate retries/replays by `X-Webhook-Delivery`.
+
 ## Not built yet, and where it attaches
 
 **G-18. Outside the current profile.**
@@ -282,9 +390,9 @@ untrusted and sanitize or strip HTML before rendering in a browser
   and the board that subscribes: M2 and M3.
 - Requests for service between centers, the write path: defined by the same
   conveyance standard.
-- A real CAD as a source: reusable mapping and adapter code now lives in
-  `seamline-map`; M1 adds a dedicated source adapter crate and mapping file
-  against TicketsCAD v4 without patching that CAD.
+- Additional external CAD sources (e.g. Resgrid Core or a commercial CAD
+  export): attach as sibling adapter crates depending on `seamline-map`,
+  following the same boundary established by `seamline-ticketscad` in M1.
 - CAD to mobile and operational CAD to records: no universal protocol exists
   for CAD-to-MDT or live CAD↔RMS workflows (though EIDO itself, plus NERIS,
   NEMSIS and NIBRS/NIEM, cover pieces of downstream reporting). Out of scope

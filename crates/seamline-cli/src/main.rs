@@ -1,7 +1,12 @@
 //! `seamline`: simulate a CAD feed, convert it to EIDO, check the result.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -9,13 +14,18 @@ use seamline_check::{Report, Schema, Status, mutate};
 use seamline_eido::registry;
 use seamline_map::{Mapping, SourceIncident, adapter};
 use seamline_sim::scenario;
+use seamline_ticketscad::{
+    EmittedSnapshot, ListenerConfig, NormalizeConfig, TicketsCadClient, normalize_incident,
+    run_listener,
+};
 use serde::Serialize;
 use serde_json::Value;
-use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, UtcOffset};
 
 const DEFAULT_SCHEMA: &str = "vendor-nena/openapi.yaml";
 const DEFAULT_MAPPING: &str = "fixtures/mappings/harlow-county-911.toml";
+const DEFAULT_TICKETSCAD_MAPPING: &str = "fixtures/mappings/ticketscad-demo.toml";
 const DEFAULT_RECEIVED: &str = "2026-03-14T02:38:12-05:00";
 
 #[derive(Parser)]
@@ -125,6 +135,76 @@ enum Command {
         /// Show only values containing this text (case-insensitive)
         #[arg(long)]
         filter: Option<String>,
+    },
+    /// Pull or stream live incidents from unmodified TicketsCAD v4 into EIDO
+    Ticketscad {
+        #[command(subcommand)]
+        action: TicketsCadAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum TicketsCadAction {
+    /// Fetch one TicketsCAD incident via External API v1 and convert it to EIDO
+    Pull {
+        /// TicketsCAD base URL (e.g. http://127.0.0.1:18081)
+        #[arg(long, env = "TICKETSCAD_URL")]
+        url: String,
+        /// External API v1 Bearer token (prefer TICKETSCAD_TOKEN env var)
+        #[arg(long, env = "TICKETSCAD_TOKEN", hide_env_values = true)]
+        token: String,
+        /// Numeric TicketsCAD ticket ID to fetch
+        #[arg(long)]
+        incident: i64,
+        #[arg(long, default_value = DEFAULT_TICKETSCAD_MAPPING)]
+        mapping: PathBuf,
+        /// Fixed UTC offset for TicketsCAD's naive MySQL datetimes (e.g. -05:00 or +00:00)
+        #[arg(long, default_value = "+00:00", allow_hyphen_values = true)]
+        source_offset: String,
+        /// Fallback [agencies.<CODE>] entry when responder org_id has no ORG-<id> key
+        #[arg(long, default_value = "DEFAULT")]
+        default_agency: String,
+        /// Where to write the EIDO; standard output when omitted
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Listen for signed TicketsCAD v4 webhooks, fetch authoritative REST state, emit and check EIDOs
+    Listen {
+        /// Address to bind the webhook HTTP server on
+        #[arg(long, default_value = "0.0.0.0:18082")]
+        bind: SocketAddr,
+        /// TicketsCAD base URL (e.g. http://127.0.0.1:18081)
+        #[arg(long, env = "TICKETSCAD_URL")]
+        url: String,
+        /// External API v1 Bearer token (prefer TICKETSCAD_TOKEN env var)
+        #[arg(long, env = "TICKETSCAD_TOKEN", hide_env_values = true)]
+        token: String,
+        /// Shared HMAC-SHA256 webhook secret (prefer TICKETSCAD_WEBHOOK_SECRET env var)
+        #[arg(long, env = "TICKETSCAD_WEBHOOK_SECRET", hide_env_values = true)]
+        secret: String,
+        #[arg(long, default_value = DEFAULT_TICKETSCAD_MAPPING)]
+        mapping: PathBuf,
+        /// Fixed UTC offset for TicketsCAD's naive MySQL datetimes (e.g. -05:00 or +00:00)
+        #[arg(long, default_value = "+00:00", allow_hyphen_values = true)]
+        source_offset: String,
+        /// Fallback [agencies.<CODE>] entry when responder org_id has no ORG-<id> key
+        #[arg(long, default_value = "DEFAULT")]
+        default_agency: String,
+        /// Maximum allowed webhook timestamp drift in seconds
+        #[arg(long, default_value_t = 300)]
+        replay_tolerance: i64,
+        /// Folder to write each emitted .local.json and .eido.json snapshot into
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// NENA's openapi.yaml; defaults to vendor-nena/openapi.yaml when present
+        #[arg(long, conflicts_with = "no_schema")]
+        schema: Option<PathBuf>,
+        /// Explicitly run rules only without NENA's OpenAPI schema
+        #[arg(long)]
+        no_schema: bool,
+        /// Exit cleanly once an EIDO snapshot for a Closed incident has been emitted
+        #[arg(long)]
+        stop_after_close: bool,
     },
 }
 
@@ -479,6 +559,222 @@ fn run(cli: Cli) -> Result<bool> {
             Ok(all_passed)
         }
         Command::Codes { registry, filter } => run_codes(registry.as_deref(), filter.as_deref()),
+        Command::Ticketscad { action } => run_ticketscad(action),
+    }
+}
+
+fn parse_utc_offset(raw: &str) -> Result<UtcOffset> {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("z") || trimmed.eq_ignore_ascii_case("utc") {
+        return Ok(UtcOffset::UTC);
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() != 6 || bytes[3] != b':' || !matches!(bytes[0], b'+' | b'-') {
+        bail!("--source-offset {raw:?} must be \"Z\" or \"±HH:MM\" (e.g. \"-05:00\", \"+00:00\")");
+    }
+    let sign: i8 = if bytes[0] == b'-' { -1 } else { 1 };
+    let hours: i8 = trimmed[1..3]
+        .parse()
+        .with_context(|| format!("invalid hours in --source-offset {raw:?}"))?;
+    let minutes: i8 = trimmed[4..6]
+        .parse()
+        .with_context(|| format!("invalid minutes in --source-offset {raw:?}"))?;
+    UtcOffset::from_hms(sign * hours, sign * minutes, 0)
+        .with_context(|| format!("out-of-range --source-offset {raw:?}"))
+}
+
+fn sanitize_slug(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_owned()
+}
+
+fn run_ticketscad(action: TicketsCadAction) -> Result<bool> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("failed to start async runtime")?;
+
+    match action {
+        TicketsCadAction::Pull {
+            url,
+            token,
+            incident,
+            mapping,
+            source_offset,
+            default_agency,
+            out,
+        } => {
+            let mapping = load_mapping(&mapping)?;
+            let offset = parse_utc_offset(&source_offset)?;
+            let client = TicketsCadClient::new(url, &token)?;
+            let ticket = rt.block_on(client.get_incident(incident))?;
+            let config = NormalizeConfig {
+                source_offset: offset,
+                default_agency,
+            };
+            let norm = normalize_incident(&ticket, None, &mapping, &config);
+            for warning in &norm.warnings {
+                eprintln!("warning: {warning}");
+            }
+            let eido = adapter::to_eido(&norm.incident, &mapping)?;
+            match out {
+                Some(path) => {
+                    write_json(&path, &eido)?;
+                    println!("wrote {}", path.display());
+                }
+                None => println!("{}", serde_json::to_string_pretty(&eido)?),
+            }
+            Ok(true)
+        }
+        TicketsCadAction::Listen {
+            bind,
+            url,
+            token,
+            secret,
+            mapping,
+            source_offset,
+            default_agency,
+            replay_tolerance,
+            out,
+            schema,
+            no_schema,
+            stop_after_close,
+        } => {
+            let mapping = load_mapping(&mapping)?;
+            let offset = parse_utc_offset(&source_offset)?;
+            let loaded_schema = load_schema(schema.as_deref(), no_schema, false)?;
+            let schema_arc: Option<Arc<Schema>> = loaded_schema.map(|(_, s)| Arc::new(s));
+
+            if let Some(dir) = &out {
+                std::fs::create_dir_all(dir)
+                    .with_context(|| format!("cannot create {}", dir.display()))?;
+            }
+
+            let client = TicketsCadClient::new(&url, &token)?;
+            let mut config = ListenerConfig::new(bind, secret);
+            config.replay_tolerance_secs = replay_tolerance;
+            config.normalize = NormalizeConfig {
+                source_offset: offset,
+                default_agency,
+            };
+
+            let all_passed = Arc::new(AtomicBool::new(true));
+            let emitted = Arc::new(AtomicUsize::new(0));
+            let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+            let stop_tx = Arc::new(std::sync::Mutex::new(Some(stop_tx)));
+
+            println!(
+                "Listening for signed TicketsCAD v4 webhooks on http://{bind}/webhook (API: {url})"
+            );
+            if let Some(dir) = &out {
+                println!("Writing emitted snapshots to {}", dir.display());
+            }
+
+            let out_dir = out.clone();
+            let all_passed_cb = Arc::clone(&all_passed);
+            let emitted_cb = Arc::clone(&emitted);
+            let stop_tx_cb = Arc::clone(&stop_tx);
+
+            let on_snapshot = move |snap: EmittedSnapshot| {
+                emitted_cb.fetch_add(1, Ordering::Relaxed);
+                let json = match serde_json::to_value(&snap.eido) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        eprintln!(
+                            "error serializing EIDO for ticket #{}: {err}",
+                            snap.ticket_id
+                        );
+                        all_passed_cb.store(false, Ordering::Relaxed);
+                        return;
+                    }
+                };
+                let pretty = match serde_json::to_string_pretty(&json) {
+                    Ok(mut s) => {
+                        s.push('\n');
+                        s
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "error formatting EIDO for ticket #{}: {err}",
+                            snap.ticket_id
+                        );
+                        all_passed_cb.store(false, Ordering::Relaxed);
+                        return;
+                    }
+                };
+
+                let report =
+                    seamline_check::check_bytes(pretty.len(), &json, schema_arc.as_deref());
+                let passed = report.passed();
+                if !passed {
+                    all_passed_cb.store(false, Ordering::Relaxed);
+                }
+
+                println!(
+                    "  #{} [{}] ticket={} ({}) status={} units={} notes={}  ->  {}  ({})",
+                    snap.sequence,
+                    snap.event_type,
+                    snap.ticket_id,
+                    snap.source_incident.incident_number,
+                    snap.source_incident.status,
+                    snap.source_incident.units.len(),
+                    snap.source_incident.notes.len(),
+                    if passed { "PASS" } else { "FAIL" },
+                    summary(&report),
+                );
+                if !passed {
+                    print!("{}", report.render());
+                }
+                for warning in &snap.warnings {
+                    println!("    warning: {warning}");
+                }
+
+                if let Some(dir) = &out_dir {
+                    let slug = sanitize_slug(&snap.event_type);
+                    let base = format!("incident-{}-{:02}-{slug}", snap.ticket_id, snap.sequence);
+                    let local_path = dir.join(format!("{base}.local.json"));
+                    let eido_path = dir.join(format!("{base}.eido.json"));
+                    if let Err(err) = write_json(&local_path, &snap.source_incident) {
+                        eprintln!("error writing {}: {err:#}", local_path.display());
+                        all_passed_cb.store(false, Ordering::Relaxed);
+                    }
+                    if let Err(err) = std::fs::write(&eido_path, &pretty) {
+                        eprintln!("error writing {}: {err}", eido_path.display());
+                        all_passed_cb.store(false, Ordering::Relaxed);
+                    }
+                }
+
+                if stop_after_close
+                    && snap.source_incident.status == "Closed"
+                    && let Ok(mut guard) = stop_tx_cb.lock()
+                    && let Some(tx) = guard.take()
+                {
+                    let _ = tx.send(());
+                }
+            };
+
+            let shutdown = async move {
+                let ctrl_c = async {
+                    let _ = tokio::signal::ctrl_c().await;
+                };
+                tokio::select! {
+                    _ = ctrl_c => {},
+                    _ = stop_rx => {},
+                }
+            };
+
+            rt.block_on(run_listener(client, mapping, config, on_snapshot, shutdown))?;
+            let count = emitted.load(Ordering::Relaxed);
+            println!("Listener stopped after emitting {count} EIDO snapshot(s).");
+            Ok(all_passed.load(Ordering::Relaxed))
+        }
     }
 }
 

@@ -29,7 +29,7 @@ common registry values inside EIDO so nothing local is lost.
 
 ## Crate boundaries
 
-### Current workspace (5 crates)
+### Current workspace (6 crates)
 
 | Crate | Owns | Depends on |
 |---|---|---|
@@ -37,25 +37,31 @@ common registry values inside EIDO so nothing local is lost.
 | `seamline-check` | Independent raw-JSON conformance checker: NENA OpenAPI schema loader (`schema`), 28 text rules (`rules`), and 35-defect self-test (`mutate`). Uses **only** `seamline-eido::registry` static code lists — never `seamline-eido`'s model structs or ID builders (ROADMAP Rule 6). | `seamline-eido` (code lists only), `jsonschema`, `roxmltree`, `serde`, `serde_json`, `serde-saphyr`, `sha2`, `time` |
 | `seamline-map` | Reusable source-agnostic translation layer: versioned TOML mapping files (`mapping_version = 1`), `SourceIncident` model (`source`), and collision-checked `to_eido` adapter (`adapter`). Zero dependency on synthetic fixtures. | `seamline-eido`, `toml`, `serde`, `thiserror`, `time` |
 | `seamline-sim` | Purely synthetic multi-discipline scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`) and end-to-end schema integration tests. | `seamline-map`, `time` |
-| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`. | `seamline-check`, `seamline-eido`, `seamline-map`, `seamline-sim`, `clap`, `anyhow` |
+| `seamline-ticketscad` | Real external CAD adapter for unmodified TicketsCAD v4 (`openises/TicketsCAD`): External API v1 client (`client`), constant-time `X-Webhook-Signature-V2` verifier + replay/dedup guard (`webhook`), in-memory assignment/note/user state bridge (`state`), conservative civic/datetime normalizer (`normalize`), and Axum webhook listener (`server`). Zero dependency on `seamline-sim` or `seamline-check`. | `seamline-map`, `seamline-eido`, `axum`, `reqwest`, `tokio`, `hmac`, `sha2`, `subtle`, `hex`, `serde`, `serde_json`, `time`, `thiserror` |
+| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad (pull \| listen)`. | `seamline-check`, `seamline-eido`, `seamline-map`, `seamline-sim`, `seamline-ticketscad`, `clap`, `anyhow`, `tokio` |
 
-### M1 external source adapter boundary
+### M1 external source adapter boundary (shipped)
 
-Real CAD integrations live in their own source crate(s) (starting with
-`seamline-ticketscad` in M1) depending on `seamline-map`, never `seamline-sim`:
+Real CAD integrations live in their own source crate(s), starting with
+`seamline-ticketscad` depending on `seamline-map`, never `seamline-sim`:
 
-- **Why trigger-then-fetch (not delta-only):** EIDO is always a complete
-  current-state snapshot (`GAPS.md`, G-16), whereas CAD webhooks (including
-  TicketsCAD v4's `incident.updated` / `incident.note_added`) emit incremental
-  deltas. The M1 adapter verifies signed webhooks (`X-Webhook-Signature-V2`,
-  `X-Webhook-Timestamp`, `X-Webhook-Delivery`) as a real-time trigger, then
-  fetches the authoritative current incident, unit assignments and notes from
-  TicketsCAD's External REST API v1 (`incidents.php`, `assignments.php`,
-  `incident-actions.php`), normalizes into `seamline_map::SourceIncident`, and
-  emits EIDO through `seamline_map::to_eido`.
-- **No upstream patches:** external CADs run unmodified in local containers
-  (`podman`). Anything their schema cannot express cleanly goes into
-  `docs/GAPS.md`.
+- **Why hybrid webhook-state + REST-fetch (not pure REST pull):** EIDO is
+  always a complete current-state snapshot (`GAPS.md`, G-16). While the initial
+  plan assumed TicketsCAD's External API v1 could serve authoritative
+  assignments and notes on demand, inspecting and running unmodified TicketsCAD
+  v4 revealed a real read/write asymmetry (`GAPS.md`, G-29 through G-31):
+  `GET /api/external/v1/incidents/<id>` omits assignments and action notes,
+  `assignments.php` and `incident-actions.php` have no `GET` handler, and
+  `responder.status_changed` omits `ticket_id` and `responder_id`.
+  `seamline-ticketscad` therefore verifies signed webhooks
+  (`X-Webhook-Signature-V2`, `X-Webhook-Timestamp`, `X-Webhook-Delivery`, 1 MiB
+  pre-parse body cap), maintains per-incident assignment, note and user-ID
+  state in `IncidentStore`, fetches fresh `incidents/<id>` and
+  `responders/<id>` rows via REST, normalizes into
+  `seamline_map::SourceIncident`, and emits EIDO through `seamline_map::to_eido`.
+- **No upstream patches:** TicketsCAD v4 runs unmodified in local rootless
+  `podman` containers. Every mismatch between TicketsCAD's wire model and NENA
+  EIDO is documented in `docs/GAPS.md` (`G-29`–`G-35`).
 
 ## Mapping file contract (`mapping_version = 1`)
 

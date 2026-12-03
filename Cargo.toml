@@ -5,6 +5,7 @@ members = [
   "crates/seamline-check",
   "crates/seamline-map",
   "crates/seamline-sim",
+  "crates/seamline-ticketscad",
   "crates/seamline-cli",
 ]
 
@@ -16,21 +17,28 @@ rust-version = "1.97"
 
 [workspace.dependencies]
 anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+clap = { version = "4.6.7", features = ["derive", "env"] }
+hex = "0.4"
+hmac = "0.13"
 jsonschema = { version = "0.61.2", default-features = false }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 roxmltree = "0.21"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 serde-saphyr = "2.1.1"
 sha2 = "0.11.1"
+subtle = "2.6"
 thiserror = "2.0.21"
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1.2"
 
 seamline-eido = { path = "crates/seamline-eido" }
 seamline-check = { path = "crates/seamline-check" }
 seamline-map = { path = "crates/seamline-map" }
 seamline-sim = { path = "crates/seamline-sim" }
+seamline-ticketscad = { path = "crates/seamline-ticketscad" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

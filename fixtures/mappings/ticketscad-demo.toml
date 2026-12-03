@@ -1,0 +1,85 @@
+# Mapping for an unmodified TicketsCAD v4 instance configured for the fictional
+# Harlow County 911 dispatch center.
+#
+# Left of each "=" is the local value TicketsCAD v4 stores or emits on its
+# External API v1 and outbound webhooks. Right is the NENA EIDO common value
+# (NENA-STA-021.1b, chapter 3). Nothing here describes a real agency.
+
+mapping_version = 1
+
+[source]
+name = "Harlow County 911 (TicketsCAD v4)"
+agency_id = "harlowcounty911.example"
+element_id = "ticketscad.harlowcounty911.example"
+agency_type = ["psap"]
+country = "US"
+
+[agent_roles]
+dispatcher = "Dispatching"
+unit = "Responder"
+
+# TicketsCAD v4 is single-organization by default (org_id = 1). Units fall back
+# to DEFAULT unless a multi-org TicketsCAD deployment defines ORG-<id> entries.
+[agencies.DEFAULT]
+name = "Harlow County Emergency Services"
+agency_id = "harlowcounty911.example"
+agency_type = ["psap", "fire", "ems"]
+
+# Incident types (`in_types.type`).
+[incident_type]
+"Structure Fire" = "FSTRU"
+"Vehicle Crash" = "MVAINJY"
+"Medical Emergency" = "SICK"
+examp1 = "FOTHER"
+examp2 = "MVA"
+
+# TicketsCAD tickets have only three status integers: 1 (Closed), 2 (Open),
+# 3 (Scheduled). EIDO section 3.3 has no Scheduled/Pending value, so both Open
+# and Scheduled map to Active while preserving the exact local status text
+# (docs/GAPS.md, G-22 and G-31).
+[incident_status]
+Open = ["Active"]
+Scheduled = ["Active"]
+Closed = ["Closed"]
+
+# TicketsCAD default severity scale: 0 (Normal), 1 (Medium), 2 (High).
+[priority]
+"0" = 2
+"1" = 5
+"2" = 9
+
+# Unit types (`unit_types.name`).
+[unit_type]
+Engine = "StructureFireEngineType1"
+Ambulance = "GroundALSAmbulance"
+Patrol = "PatrolUnit"
+example = "MobileSupportVehicle"
+
+# Unit statuses: covers TicketsCAD's four assignment workflow actions
+# (`dispatched`, `responding`, `on_scene`, `clear`) and default `un_status`
+# labels.
+[unit_status]
+dispatched = { primary = "NotAvailable", secondary = ["Dispatched"] }
+responding = { primary = "NotAvailable", secondary = ["EnRoute"] }
+on_scene = { primary = "NotAvailable", secondary = ["OnScene"] }
+clear = { primary = "Available", secondary = ["InService", "Cleared"] }
+available = { primary = "Available", secondary = ["InService"] }
+in_service = { primary = "Available", secondary = ["InService"] }
+unavailable = { primary = "NotAvailable", secondary = ["OutofService"] }
+
+# TicketsCAD `ticket_disposition` slugs (present on `incident.status_changed`
+# webhooks) and fallback numeric IDs (all that `GET /incidents/<id>` exposes;
+# docs/GAPS.md, G-34).
+[disposition]
+resolved = "01"
+unfounded = "15"
+cancelled = "20"
+duplicate_call = "09"
+referred_other_agency = "19"
+no_action = "14"
+"1" = "01"
+"2" = "15"
+"3" = "20"
+"4" = "09"
+"5" = "19"
+"6" = "14"

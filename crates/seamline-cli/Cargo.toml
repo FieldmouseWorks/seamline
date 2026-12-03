@@ -18,9 +18,11 @@ seamline-check.workspace = true
 seamline-eido.workspace = true
 seamline-map.workspace = true
 seamline-sim.workspace = true
+seamline-ticketscad.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

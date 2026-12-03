@@ -1,0 +1,29 @@
+[package]
+name = "seamline-ticketscad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Adapter converting unmodified TicketsCAD v4 External API v1 and signed webhooks into NENA EIDO"
+
+[dependencies]
+axum.workspace = true
+hex.workspace = true
+hmac.workspace = true
+reqwest.workspace = true
+seamline-eido.workspace = true
+seamline-map.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+seamline-check.workspace = true
+
+[lints]
+workspace = true
