@@ -15,6 +15,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 seamline-check.workspace = true
+seamline-convey.workspace = true
 seamline-eido.workspace = true
 seamline-map.workspace = true
 seamline-sim.workspace = true

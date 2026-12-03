@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Fetch NENA's published EIDO schema into ./vendor-nena, pinned by commit and
-# checked by SHA-256. The files are not committed here: NENA's repository
-# declares no license (docs/GAPS.md, G-01).
+# Fetch NENA's published EIDO (STA-021) and EIDO Conveyance (STA-024) schemas
+# into ./vendor-nena, pinned by commit and checked by SHA-256. The files are
+# not committed here: NENA's repositories declare no license (docs/GAPS.md,
+# G-01 and G-37).
 #
 # Usage: scripts/fetch-nena-schema.sh [--with-sample]
 set -euo pipefail
@@ -10,6 +11,14 @@ commit=1ea5750ba2ef4ea3ec5726222e8bf571d68b1d32
 base="https://raw.githubusercontent.com/NENA911/EIDO-JSON/${commit}"
 schema_sha=33d7261c3b7ae73facfca18268c2774455e1167d2f7c3c627ebb62b5a5789512
 sample_sha=4f98a553e6e095e25c96a377a068c18ea87fe1674c65199f9a2f7afe0d5bf57d
+
+ws_commit=518ad6c6e9ce0f0fe20a3c54548af39abe34b2c0
+ws_url="https://raw.githubusercontent.com/NENA911/WebSocket-Subscribe-Notify/${ws_commit}/schema/websocket.yaml"
+ws_sha=8d257503d899f939acf251075b1879cfd52bfdd590e00afcfe475c5377e392cf
+
+id_commit=20f2994febb1cb5dd1103f9b4fa603632e1348cc
+id_url="https://raw.githubusercontent.com/NENA911/EIDO-Conveyance-Incident-Data-API/${id_commit}/Schema/incidentdata.yaml"
+id_sha=7c4efd0d0bb53e00bfcb549bba5dbc5703e2a722d49be00303ceb901c3e215bd
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="${root}/vendor-nena"
@@ -31,8 +40,11 @@ fetch() { # url, destination, expected sha256
 }
 
 fetch "${base}/Schema/openapi.yaml" "${dest}/openapi.yaml" "${schema_sha}"
+fetch "${ws_url}" "${dest}/sta024-websocket.yaml" "${ws_sha}"
+fetch "${id_url}" "${dest}/sta024-incidentdata.yaml" "${id_sha}"
 if [[ "${1:-}" == "--with-sample" ]]; then
   fetch "${base}/Samples/Sample%20call%20transfer%20EIDO.json" \
     "${dest}/sample-call-transfer.json" "${sample_sha}"
 fi
-echo "${commit}" > "${dest}/COMMIT"
+printf "EIDO-JSON=%s\nWebSocket-Subscribe-Notify=%s\nEIDO-Conveyance-Incident-Data-API=%s\n" \
+  "${commit}" "${ws_commit}" "${id_commit}" > "${dest}/COMMIT"

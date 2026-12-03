@@ -1,5 +1,7 @@
 //! `seamline`: simulate a CAD feed, convert it to EIDO, check the result.
 
+mod convey;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -141,6 +143,11 @@ enum Command {
         #[command(subcommand)]
         action: TicketsCadAction,
     },
+    /// Move EIDOs between systems using NENA-STA-024 over mutual TLS
+    Convey {
+        #[command(subcommand)]
+        action: convey::ConveyAction,
+    },
 }
 
 #[derive(Subcommand)]
@@ -232,7 +239,7 @@ struct FileCheckJson {
     self_test: Option<Vec<mutate::Outcome>>,
 }
 
-fn load_schema(
+pub(crate) fn load_schema(
     given: Option<&Path>,
     no_schema: bool,
     quiet: bool,
@@ -278,7 +285,7 @@ fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
 }
 
-fn summary(report: &Report) -> String {
+pub(crate) fn summary(report: &Report) -> String {
     let schema = match &report.schema_errors {
         None => "schema skipped".to_owned(),
         Some(errors) if errors.is_empty() => "schema pass".to_owned(),
@@ -560,6 +567,7 @@ fn run(cli: Cli) -> Result<bool> {
         }
         Command::Codes { registry, filter } => run_codes(registry.as_deref(), filter.as_deref()),
         Command::Ticketscad { action } => run_ticketscad(action),
+        Command::Convey { action } => convey::run_convey(action),
     }
 }
 
@@ -583,7 +591,7 @@ fn parse_utc_offset(raw: &str) -> Result<UtcOffset> {
         .with_context(|| format!("out-of-range --source-offset {raw:?}"))
 }
 
-fn sanitize_slug(text: &str) -> String {
+pub(crate) fn sanitize_slug(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         if ch.is_ascii_alphanumeric() {

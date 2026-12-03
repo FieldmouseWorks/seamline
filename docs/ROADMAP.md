@@ -1,8 +1,8 @@
 # Roadmap
 
-**Status: M0 technical fixes and M1 live external CAD integration (unmodified
-TicketsCAD v4) built and verified on 2026-12-03; awaiting owner's dispatcher
-review and repo decisions below.**
+**Status: M0 foundation, M1 live TicketsCAD v4 integration, and M2 NENA-STA-024
+mTLS transport built and verified on 2026-12-03; awaiting owner's review and
+repo decisions below.**
 This page owns direction, milestones and decisions; [ARCHITECTURE.md](ARCHITECTURE.md)
 owns crate boundaries and contracts; [GAPS.md](GAPS.md) owns the standards
 gaps and the choice made in each.
@@ -122,6 +122,42 @@ direction and goes in Decisions first.
   transitions; free-text street parsing is conservative US-only; no real
   receiving EIDO consumer has ingested these EIDOs yet (M2/M3).
 
+**M2: moving EIDOs between systems — NENA-STA-024.1.1-2025 over mutual TLS** (2026-12-03, pending owner sign-off).
+
+- Read all 86 pages of ANSI-approved `NENA-STA-024.1.1-2025` plus the two
+  official NENA911 OpenAPI repos (`WebSocket-Subscribe-Notify` v1.1 at
+  `518ad6c`, `EIDO-Conveyance-Incident-Data-API` v1.0.1 at `20f2994`); pinned
+  and checksum-verified both schemas in `scripts/fetch-nena-schema.sh` (never
+  committed) and recorded 6 spec gaps/contradictions in [GAPS.md](GAPS.md)
+  (`G-37`–`G-42`).
+- Added `crates/seamline-convey` and `seamline convey (init-ca | serve |
+  publish | subscribe | get)` implementing STA-024 WebSocket subscribe/notify
+  (`emergency-ent1.1` / `1.0`), `/IncidentData/v1/incidents/{id}`,
+  `/IncidentData/Versions`, mandatory mutual TLS with replaceable PEM CA/cert
+  files, pre-parse framing size caps (`64 KiB` subscribe / `10 MiB` EIDO),
+  `minRate` keep-alives, `maxRate` coalescing (with immediate Close flush +
+  `terminate`), `413` batch splitting, `501` on unsupported push commands,
+  `406` on `qualFilter` (no `m4`/`expr` execution), and STA-024 section 3.14
+  JSONL audit logging with verified X.509 peer identities.
+- Live multi-process proof: generated local test CA + server/client certs
+  (`seamline convey init-ca`), ran four separate OS processes (`serve`,
+  `subscribe`, `publish`, `get`) over mTLS, streamed both the multi-discipline
+  Harlow overpass crash (`M2026-008801`) and the M1 live TicketsCAD v4
+  structure fire (`26-0005`) across one mTLS WebSocket (`emergency-ent1.1`)
+  using STA-024's two-level `"new"` + auto-`"single"` subscription workflow.
+- Evidence: all **12** received/retrieved EIDO files passed `seamline check`
+  (0 OpenAPI schema errors, 0 rule failures, 0 warnings) and `xmllint` XSD
+  validation (**19/19** PIDF-LO payloads, 0 failures); unauthenticated clients
+  without a CA-signed certificate failed the TLS handshake; all **9** core
+  STA-024 message types validate against pinned `vendor-nena/sta024-websocket.yaml`;
+  audit trail recorded **32** STA-024 section 3.14 events attributed to mTLS
+  peer `board.pinecrest911.example`; workspace passes **55/55** tests with
+  zero Clippy warnings (`-D warnings`).
+- Limits: local synthetic test CA (no real NG9-1-1 PCA PKI yet), no S/AL or
+  ECRF discovery, no `qualFilter` evaluation (`G-39`), no DRM policy filtering,
+  and view-only (no push write commands); no third-party commercial STA-024
+  peer has been interoperability-tested yet.
+
 ## Milestones
 
 Each milestone has one outcome, an exit test that is a command with an
@@ -181,16 +217,33 @@ including captured wire replay; every mismatch is recorded in `GAPS.md`
   between systems via NENA-STA-024)**.
 *Not in this milestone:* transport, the board, patches to TicketsCAD.
 
-### M2. Moving EIDOs between systems
+### M2. Moving EIDOs between systems (`NENA-STA-024.1.1-2025`, built 2026-12-03, Reflect open)
 
-*Outcome:* one process publishes incident changes and another subscribes and
-receives them, using the messages NENA-STA-024 defines.
-*First task:* read NENA-STA-024 in full and add its gaps to GAPS.md. It has
-not been read yet, so the exit test is set after that, not now.
-*Known choice:* the project's own test certificates, replaceable by real
-credentials (GAPS.md, G-12).
-*Not in this milestone:* requests for service between centers, discovery, any
-write path.
+*Outcome:* one process (`seamline convey serve`) publishes EIDO updates over
+mutual-TLS WebSockets (`wss://`, subprotocol `emergency-ent1.1` / `1.0`) and
+the STA-024 Retrieval Service (`/IncidentData/v1/incidents/{id}`,
+`/IncidentData/Versions`), and a second process (`seamline convey subscribe`)
+subscribes, receives, validates, and acknowledges (`eventResponse`) every EIDO
+using the exact JSON messages NENA-STA-024 defines.
+*Exit test (run 2026-12-03):* `seamline convey init-ca --out out/m2-pki` +
+four separate OS processes (`serve`, `subscribe --min-rate 2 --stop-after 11`,
+`publish` of Harlow Overpass + M1 TicketsCAD v4 EIDOs, and `get`) over mTLS
+delivered 11 streamed EIDOs + 1 retrieved EIDO (12 files total); all 12 passed
+`seamline check` (0 schema errors, 0 rule failures, 0 warnings) and
+`scripts/validate-pidf-xsd.sh` (19/19 PIDF-LOs valid, 0 failures); `cargo test
+--workspace` passes 55/55 tests (including missing/untrusted cert rejection,
+bad subprotocol rejection, >64 KiB frame rejection, `minRate`/`maxRate`, `413`
+split, `406` on `qualFilter`, `501` on push write, expiry + socket close, and
+pinned `sta024-websocket.yaml` schema conformance).
+*Reflect before M3:*
+- Confirm moving straight to **M3 (the view-only shared multi-source incident
+  board)** subscribing over `seamline-convey` and showing incidents from at
+  least two different sources (e.g. TicketsCAD / Harlow + Pinecrest) in common
+  terms, with staleness detection (driven by STA-024 `minRate` heartbeats!) and
+  the incomplete-narrative badge from M1 (`G-30`).
+*Not in this milestone:* push write commands (`requestForService`,
+`resourceMessage`, `requestAwareness`, `cancelRequest`), S/AL or ECRF
+discovery, DRM policy engine, the M3 web board.
 
 ### M3. The board
 
@@ -244,6 +297,7 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Combine verified webhook state (`IncidentStore`) with External API v1 REST fetches in `seamline-ticketscad` because TicketsCAD omits assignments and notes from `GET /incidents/<id>` | [GAPS.md](GAPS.md), G-29–G-31 |
 | 2026-12-03 | Carry full narratives whenever available; show an explicit truncated/incomplete-narrative badge on the M3 board when an upstream CAD cannot supply full notes | [GAPS.md](GAPS.md), G-30 |
 | 2026-12-03 | Keep Seamline's current profile incident-scoped and record off-incident fleet unit readiness separately rather than conflating fleet status with incident lifecycle | [GAPS.md](GAPS.md), G-36 |
+| 2026-12-03 | Target `NENA-STA-024.1.1-2025` (`emergency-ent1.1` / `1.0` WebSocket subscribe/notify + `/IncidentData/v1` REST retrieval) over real mutual TLS with local replaceable PEM CA/certs; refuse `qualFilter` (`m4`/`expr`) with `406` and push write commands with `501` | [GAPS.md](GAPS.md), G-37–G-42 |
 
 ## Open, and the owner's to decide
 

@@ -8,10 +8,13 @@ evidence for it. Each entry can be reopened; none is hidden in code.
 Entry numbers (`G-01`, `G-02`, ...) are stable identifiers grouped by topic,
 not sequential reading order.
 
-Sources read: NENA-STA-021.1b (the EIDO standard) and the schema and sample in
-NENA's `EIDO-JSON` repository at commit `1ea5750`. Section numbers are that
-standard's. NENA-STA-010 (i3) and NENA-STA-024 (conveyance) are referred to but
-have not been read line by line for this step.
+Sources read: NENA-STA-021.1b (the EIDO standard) and its schema/sample in
+NENA's `EIDO-JSON` repository at commit `1ea5750`; NENA-STA-024.1.1-2025 (the
+ANSI-approved EIDO Conveyance standard, 86 pages) and its schemas in
+`NENA911/WebSocket-Subscribe-Notify` (`v1.1`, commit `518ad6c`) and
+`NENA911/EIDO-Conveyance-Incident-Data-API` (`v1.0.1`, commit `20f2994`).
+Section numbers specify which standard they belong to. NENA-STA-010 (i3) is
+referred to but has not yet been read line by line.
 
 ## About the published files
 
@@ -395,7 +398,126 @@ defined as an Incident Tracking Identifier (`urn:emergency:uid:incidentid:...`,
 *Choice:* Seamline's current profile is incident-scoped (every emitted EIDO
 describes one incident and the units attached to it); standalone off-call unit
 status monitoring is noted as a separate operational surface outside the
-incident-only profile for now.
+incident-only profile for now. (Note: NENA-STA-024.1.1-2025 adds
+`requestSubType: "resource"` and `resourceDiscovery`, though with schema/text
+discrepancies noted in `G-37`.)
+
+## EIDO conveyance and transport (M2: NENA-STA-024.1.1-2025)
+
+Observed directly from the ANSI-approved `NENA-STA-024.1.1-2025` specification
+and the two official NENA911 repositories (`WebSocket-Subscribe-Notify` v1.1
+at `518ad6c`, `EIDO-Conveyance-Incident-Data-API` v1.0.1 at `20f2994`).
+
+**G-37. NENA's published `websocket.yaml` (v1.1) has schema defects and disagrees with the standard's text.**
+Like `EIDO-JSON` (`G-01`), both STA-024 GitHub repositories declare no license.
+Reading `schema/websocket.yaml` alongside `NENA-STA-024.1.1-2025` exposes
+multiple contradictions and bugs:
+- None of the outer message wrapper schemas (`subscribeObject`,
+  `subscribeResponseObject`, `unsubscribeObject`, `eventObject`, etc.) list
+  their wrapper key (`subscribe`, `event`, ...) in `required`, so `{}`
+  simultaneously matches every branch of `oneOf`.
+- The v1.1 push and resource-discovery schemas place `required` on the outer
+  wrapper instead of inside the nested payload, misspell two member names
+  (`requestAwarenes`, `cancelREequest`), and copy-paste `subscriptionId`/
+  `statusCode`/`statusText` into `requestAwarenes`'s `required` list where
+  those properties do not exist.
+- `resourceDiscoveryResponse` in the text (3.7.2, p. 43) carries `eido`,
+  `statusCode` (integer in the table, string `"200"` in the example) and
+  `statusText`, whereas `websocket.yaml` carries `emergencyResourceComponent`
+  and omits `statusCode`/`statusText`.
+- Several prose examples contradict the normative tables and YAML: section
+  3.3.6 writes `"statusMessage"` instead of `"statusText"`, section 3.3.4.2.2
+  omits required `"requestId"`, section 3.3.5.3.2 omits a comma after
+  `"transactionId"`, and section 3.2.1.1.2 misspells `Sec-WebSocket-Accept` as
+  `Set-WebSocket-Accept`.
+- Status code `408` appears in the prose status tables (3.3.4.1.2.1,
+  3.3.4.2.2.1, 3.3.5.3.1, 3.3.5.5.1) but is missing from the `statusCode` enum
+  in `websocket.yaml`.
+*Choice:* pin and fetch `sta024-websocket.yaml` and `sta024-incidentdata.yaml`
+into git-ignored `vendor-nena/` via `scripts/fetch-nena-schema.sh` (never
+commit them); follow `websocket.yaml`'s normative field names for the eight
+core subscribe/notify objects (`statusText`, `requestId`, `subscriptionId`,
+`transactionId`, `notification`, integer `statusCode`), enforce strict outer
+wrapper discrimination in Rust, and validate emitted core messages against the
+pinned YAML in tests.
+
+**G-38. Contradictory rules on `maxRate` negotiation and re-subscription edits.**
+- For `maxRate`, table 3.3.4.1.2.1 (p. 21) and 3.14.7 (p. 65) state the
+  notifier's returned period *"May be a shorter period than requested but not
+  longer"*, whereas normative section 3.4.2 (p. 33) and the worked sequence
+  example in 3.5.2 (p. 41, steps 16–17: client asks `15s`, notifier answers
+  `20s`) state the notifier *"MAY decide to increase the proposed maxRate
+  period"* (longer interval = lower rate, protecting an overloaded notifier).
+- For subscription renewal, section 3.3.1 (p. 15) requires creating a new
+  subscription and unsubscribing the old one for any change other than
+  resetting `expires`, and 3.3.4.1.1 (p. 19) forbids `minRate`/`maxRate` when
+  `subscriptionId` is present — yet section 3.3.6 (p. 29) illustrates a
+  renewal with `subscriptionId` that replaces `qualFilter` and sends `minRate`.
+*Choice:* follow 3.4.2 / 3.5.2 for `maxRate` (the notifier may lengthen the
+interval, never shorten it below the subscriber's requested floor) and follow
+3.3.1 / 3.3.4.1.1 for renewals (`subscribe` with `subscriptionId` resets
+`expires` only and refuses conflicting new-subscription parameters with `400`).
+
+**G-39. `qualFilter` mandates remote `m4` macro expansion and POSIX `expr` evaluation.**
+Section 3.5.1 (pp. 35–38) specifies `qualFilter` as a subscriber-supplied
+`m4` macro expanded on the notifier, followed by `[JSONPath]` substitution
+(whose own worked example on p. 37 uses non-RFC-9535 paths like
+`[Incident.IncidentTypeCommonRegistryText]`, mixes `^` and `&` for GML polygon
+overlap, and uses `lon lat` on p. 36–37 vs. `lat lon` in Appendix A), followed
+by POSIX `expr` execution — explicitly warning implementors to neutralize
+`m4`'s `syscmd` shell escape via `SHELL=/bin/false` and `chroot`. Running
+remote macro expansion and shell expression evaluation inside a 911 notifier
+is a severe security and DoS hazard.
+*Choice:* `seamline-convey` never executes `m4` or `expr`; subscription
+requests specifying `qualFilter` are refused cleanly with `406 Not Acceptable`
+(with a clear `statusText` explaining why).
+
+**G-40. REST path casing and naming mismatches between STA-024 text and `incidentdata.yaml`.**
+`incidentdata.yaml` (v1.0.1, tagged `NENA-STA-024.1.1-2025`) defines base path
+`/IncidentData/v1` (lowercase `v1`) and dereference factory
+`/references/{incidentID}`, whereas section 3.9 (p. 55) writes
+`/IncidentData/v1/dereference/...` and section 3.11 (p. 57) writes
+`/IncidentData/V1/incidents/...` (uppercase `V1`) — and both examples use
+malformed incident IDs (`urn:emergency:uid:incident:6955@psap.alleghany.pa.us`)
+that violate STA-021 section 2.4. `incidentdata.yaml` also references an
+external `i3-common.yaml#/components/schemas/VersionsArray` file not present
+in the repository.
+*Choice:* follow `incidentdata.yaml` (lowercase `/IncidentData/v1/incidents/{incidentID}`
+and `/IncidentData/Versions`), enforcing `Accept: application/emergency.eido+json; version="1"`
+(defaulting to major version 1 when `Accept` is omitted per 3.11, and returning
+`406` for unsupported major versions).
+
+**G-41. External NG9-1-1 infrastructure dependencies (PCA PKI, S/AL, ECRF, IDX, Logger FE, DRM).**
+STA-024 requires mutual TLS with credentials traceable to the NG9-1-1 PSAP
+Credentialing Agency (3.2, 3.15), endpoint discovery via S/AL and ECRF (3.1),
+an IDX architecture deferred to future `NENA-STA-010.3.1` (5.4.1), logging of
+17 event types to an external NG9-1-1 Logger FE (3.14), and STA-010 DRM policy
+filtering (3.12).
+*Choice:* enforce genuine mutual TLS (client certificate required and verified
+against a configured CA bundle) with standard PEM file inputs plus a built-in
+local test CA generator (`seamline convey init-ca`) so real PCA/agency certs
+drop in unchanged (`G-12`); take explicit `wss://` / `https://` URLs instead
+of S/AL; emit structured JSONL audit records matching STA-024's section 3.14
+event names locally when `--audit-log <path>` is configured; and keep the
+transport strictly view-only (no `Push` write commands `requestForService`,
+`resourceMessage`, `requestAwareness`, `cancelRequest` — returning `501 Not
+implemented` per 3.3.3 and ROADMAP Rule 10).
+
+**G-42. WebSocket subprotocol naming (`emergency-ent` vs. `emergency-ent1.1`/`1.0`) and frame size bounds.**
+Section 3.2 (p. 12) names the protocol `"emergency-ent"`, while section
+3.2.1.1.2 (pp. 13–14) and IANA section 4.1 (p. 69) specify
+`Sec-WebSocket-Protocol: emergency-ent1.1, emergency-ent1.0`. Section 3
+requires accepting EIDOs up to `10,485,760` bytes (10 MiB) and subscription
+requests up to `65,536` bytes (64 KiB), while a batched `"new"` notification
+can pack multiple active EIDOs into one `event.notification` array (with
+subscriber `413 Payload too large` triggering single-EIDO re-delivery per
+3.3.5.3.1).
+*Choice:* negotiate `emergency-ent1.1` (falling back to `emergency-ent1.0` and
+rejecting handshakes that offer neither); enforce pre-parse WebSocket message
+size caps (`64 KiB` on subscriber requests, `10 MiB + 64 KiB` envelope
+headroom on notifications); and split batched notifications into single-EIDO
+`event` frames both proactively when a batch would exceed the frame cap and
+reactively on subscriber `413`.
 
 ## Not built yet, and where it attaches
 

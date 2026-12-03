@@ -29,7 +29,7 @@ common registry values inside EIDO so nothing local is lost.
 
 ## Crate boundaries
 
-### Current workspace (6 crates)
+### Current workspace (7 crates)
 
 | Crate | Owns | Depends on |
 |---|---|---|
@@ -38,7 +38,8 @@ common registry values inside EIDO so nothing local is lost.
 | `seamline-map` | Reusable source-agnostic translation layer: versioned TOML mapping files (`mapping_version = 1`), `SourceIncident` model (`source`), and collision-checked `to_eido` adapter (`adapter`). Zero dependency on synthetic fixtures. | `seamline-eido`, `toml`, `serde`, `thiserror`, `time` |
 | `seamline-sim` | Purely synthetic multi-discipline scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`) and end-to-end schema integration tests. | `seamline-map`, `time` |
 | `seamline-ticketscad` | Real external CAD adapter for unmodified TicketsCAD v4 (`openises/TicketsCAD`): External API v1 client (`client`), constant-time `X-Webhook-Signature-V2` verifier + replay/dedup guard (`webhook`), in-memory assignment/note/user state bridge (`state`), conservative civic/datetime normalizer (`normalize`), and Axum webhook listener (`server`). Zero dependency on `seamline-sim` or `seamline-check`. | `seamline-map`, `seamline-eido`, `axum`, `reqwest`, `tokio`, `hmac`, `sha2`, `subtle`, `hex`, `serde`, `serde_json`, `time`, `thiserror` |
-| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad (pull \| listen)`. | `seamline-check`, `seamline-eido`, `seamline-map`, `seamline-sim`, `seamline-ticketscad`, `clap`, `anyhow`, `tokio` |
+| `seamline-convey` | NENA-STA-024.1.1-2025 conveyance transport: strict wire framing & conditional validation (`protocol`), mandatory mutual TLS + replaceable test CA generator (`tls`), STA-024 section 3.14 JSONL audit logging (`audit`), incident state store & broadcast bus (`store`), mTLS WebSocket subscribe/notify + REST Retrieval server (`server`), and mTLS subscriber/retrieval client (`client`). | `axum`, `tokio`, `tokio-rustls`, `tokio-tungstenite`, `rustls`, `rcgen`, `reqwest`, `hyper`, `hyper-util`, `x509-parser`, `uuid`, `serde`, `serde_json`, `time`, `thiserror` |
+| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad (pull \| listen)`, `convey (init-ca \| serve \| publish \| subscribe \| get)`. | `seamline-check`, `seamline-convey`, `seamline-eido`, `seamline-map`, `seamline-sim`, `seamline-ticketscad`, `clap`, `anyhow`, `tokio` |
 
 ### M1 external source adapter boundary (shipped)
 

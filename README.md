@@ -19,7 +19,8 @@ not exist.
 | `seamline-map` | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, and collision-checked EIDO adapter. |
 | `seamline-sim` | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_crash_snapshot`). |
 | `seamline-ticketscad` | Live adapter for unmodified TicketsCAD v4 (`X-Webhook-Signature-V2` verification, External API v1 client, state bridge, civic/datetime normalization). |
-| `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`). |
+| `seamline-convey` | NENA-STA-024.1.1-2025 mTLS conveyance: WebSocket subscribe/notify (`emergency-ent1.1`/`1.0`), Retrieval Service (`/IncidentData/v1`), local replaceable test CA, and section 3.14 audit logging. |
+| `seamline-cli` | The `seamline` command (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`). |
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) holds the direction, the milestones and the decisions.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) documents crate boundaries, CLI contracts and M2/M3 security boundaries.
@@ -70,16 +71,37 @@ cargo run -p seamline-cli -- ticketscad listen \
 cargo run -p seamline-cli -- ticketscad pull --incident 1 --source-offset -05:00
 ```
 
+To move EIDOs between two separate processes using **NENA-STA-024.1.1-2025**
+over mutual TLS (`emergency-ent1.1` WebSocket subscribe/notify + Retrieval API):
+
+```bash
+cargo run -p seamline-cli -- convey init-ca --out out/m2-pki
+# Terminal 1 (notifier):
+cargo run -p seamline-cli -- convey serve --bind 127.0.0.1:18443 \
+  --ca out/m2-pki/ca.pem --cert out/m2-pki/server.pem --key out/m2-pki/server.key
+# Terminal 2 (subscriber):
+cargo run -p seamline-cli -- convey subscribe \
+  --url wss://localhost:18443/IncidentData/subscribe \
+  --ca out/m2-pki/ca.pem --cert out/m2-pki/client.pem --key out/m2-pki/client.key \
+  --min-rate 5 --out out/m2-received
+# Terminal 3 (publisher):
+cargo run -p seamline-cli -- convey publish --url https://localhost:18443 \
+  --ca out/m2-pki/ca.pem --cert out/m2-pki/client.pem --key out/m2-pki/client.key \
+  --delay-ms 200 out/overpass/*.eido.json
+```
+
 Both `seamline check` and `seamline demo` fail closed if NENA's schema file is
 missing; pass `--schema <path>` to point at a copy elsewhere, or `--no-schema`
-to explicitly run the rules alone. The five schema-dependent tests also fail
-without it unless waived on purpose with `SEAMLINE_SKIP_SCHEMA_TESTS=1`.
+to explicitly run the rules alone. Schema-dependent tests (including STA-024
+WebSocket schema checks) also fail without fetched schemas unless waived on
+purpose with `SEAMLINE_SKIP_SCHEMA_TESTS=1`.
 
 M1 has proven live end-to-end EIDO generation from an unmodified external CAD
-(TicketsCAD v4 in rootless `podman`), with every emitted EIDO passing NENA's
-OpenAPI schema, all 28 rules, and `xmllint` against the authoritative IETF/OGC
-PIDF-LO XSDs. No real receiving CAD/EIDO consumer has ingested these payloads
-yet (M2/M3).
+(TicketsCAD v4 in rootless `podman`), and M2 has proven multi-process EIDO
+conveyance over mutual TLS using NENA-STA-024.1.1-2025. Every emitted and
+delivered EIDO passes NENA's OpenAPI schema, all 28 rules, and `xmllint`
+against the authoritative IETF/OGC PIDF-LO XSDs. M3 builds the view-only
+shared board on top of `seamline-convey`.
 
 ## The mapping file
 
