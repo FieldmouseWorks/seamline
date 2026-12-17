@@ -1,8 +1,9 @@
 # Roadmap
 
-**Status: M0 foundation, M1 live TicketsCAD v4 integration, and M2 NENA-STA-024
-mTLS transport built and verified on 2026-12-03; awaiting owner's review and
-repo decisions below.**
+**Status: M0 foundation, M1 live TicketsCAD v4 integration, M2 NENA-STA-024
+mTLS transport, and M3 view-only multi-agency board built and verified on
+2026-12-03; published as an open civic reference implementation under
+`FieldmouseWorks/seamline`.**
 This page owns direction, milestones and decisions; [ARCHITECTURE.md](ARCHITECTURE.md)
 owns crate boundaries and contracts; [GAPS.md](GAPS.md) owns the standards
 gaps and the choice made in each.
@@ -369,7 +370,8 @@ This is more than an experiment when all of these hold:
 
 - **Name.** "Seamline" is a working name.
 - **License.** `MIT OR Apache-2.0` is the current working default, not yet finalized.
-- **Publishing.** Whether and when this gets a public repository (local-only commit for now).
+- **Publishing.** Published as a public open civic reference repository at
+  `FieldmouseWorks/seamline` (`MIT OR Apache-2.0`).
 - **Outside contact.** Asking NENA what license its schema carries (G-01),
   and whether to show this to the author of the independent test
   specification or to anyone else who knows the standard. Gate item 6 depends
