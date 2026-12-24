@@ -64,6 +64,12 @@ pub enum BoardAction {
         /// Optional: stop Pinecrest's STA-024 notifier after N seconds to demonstrate live staleness
         #[arg(long)]
         drop_pinecrest_after: Option<u64>,
+        /// Stream live incident lifecycle updates over mTLS STA-024 after startup
+        #[arg(long)]
+        live: bool,
+        /// Interval in seconds between staged updates when --live is enabled
+        #[arg(long, default_value_t = 8)]
+        step_secs: u64,
     },
 }
 
@@ -121,12 +127,16 @@ pub fn run_board(action: BoardAction) -> Result<bool> {
             min_rate,
             stale_after,
             drop_pinecrest_after,
+            live,
+            step_secs,
         } => rt.block_on(run_demo(
             bind,
             pki_dir,
             min_rate,
             stale_after,
             drop_pinecrest_after,
+            live,
+            step_secs,
         )),
     }
 }
@@ -152,6 +162,8 @@ async fn run_demo(
     min_rate: u64,
     stale_after: u64,
     drop_pinecrest_after: Option<u64>,
+    live: bool,
+    step_secs: u64,
 ) -> Result<bool> {
     let pki = generate_dev_pki(&pki_dir, "idx.seamline.example", "board.seamline.example")
         .with_context(|| format!("failed to generate demo PKI in {}", pki_dir.display()))?;
@@ -316,6 +328,12 @@ async fn run_demo(
         pinecrest_addr.port()
     );
     println!("  Pulse minRate:     {min_rate}s · Stale threshold: {stale_after}s");
+    if live {
+        println!(
+            "  Live playback:     streaming lifecycle transitions over mTLS every {}s",
+            step_secs.max(1)
+        );
+    }
     if let Some(drop_secs) = drop_pinecrest_after {
         println!(
             "  Fault injection:   stopping Pinecrest feed after {drop_secs}s to show STALE/FEED LOST handling"
@@ -325,6 +343,72 @@ async fn run_demo(
         "  Tip: click any call for narrative & raw EIDO; press L for local codes, C for closed calls."
     );
     println!("  Press Ctrl-C to stop.");
+
+    let (live_stop_tx, mut live_stop_rx) = oneshot::channel::<()>();
+    let live_task = if live {
+        let interval = Duration::from_secs(step_secs.max(1));
+        let steps: Vec<(bool, &'static str, seamline_map::SourceIncident)> = vec![
+            (
+                true,
+                "Harlow F2026-004417 -> DSP (4 units dispatched; Holding -> Active)",
+                harlow_fire[1].clone(),
+            ),
+            (
+                true,
+                "Harlow F2026-004417 -> ENR (units en route)",
+                harlow_fire[2].clone(),
+            ),
+            (
+                false,
+                "Pinecrest P2026-011201 -> DONE (fire extinguished; Active -> Closed)",
+                pine_fire[3].clone(),
+            ),
+            (
+                true,
+                "Harlow F2026-004417 -> ONS (E41 & BC4 on scene; new narrative note)",
+                harlow_fire[3].clone(),
+            ),
+            (
+                true,
+                "Harlow M2026-008801 -> CLO (4-agency overpass crash cleared & closed)",
+                harlow_overpass[5].clone(),
+            ),
+            (
+                true,
+                "Harlow F2026-004417 -> UC (fire under control; searches clear)",
+                harlow_fire[4].clone(),
+            ),
+        ];
+        Some(tokio::spawn(async move {
+            for (is_harlow, label, stage) in steps {
+                tokio::select! {
+                    _ = &mut live_stop_rx => return,
+                    _ = tokio::time::sleep(interval) => {}
+                }
+                let stamped = stamp_for_live(stage, OffsetDateTime::now_utc());
+                let (pub_client, mapping) = if is_harlow {
+                    (&harlow_pub, &harlow_mapping)
+                } else {
+                    (&pinecrest_pub, &pinecrest_mapping)
+                };
+                match to_eido(&stamped, mapping)
+                    .map_err(anyhow::Error::from)
+                    .and_then(|eido| serde_json::to_vec(&eido).map_err(anyhow::Error::from))
+                {
+                    Ok(bytes) => match pub_client.publish_eido_bytes(bytes).await {
+                        Ok(_) => println!("[demo/live] {label}"),
+                        Err(_) => println!(
+                            "[demo/live] skipped ({label}) — upstream notifier unavailable"
+                        ),
+                    },
+                    Err(err) => eprintln!("[demo/live] failed to build EIDO: {err}"),
+                }
+            }
+            println!("[demo/live] All scripted transitions delivered over mTLS.");
+        }))
+    } else {
+        None
+    };
 
     let mut pinecrest_stop_opt = Some(pinecrest_stop_tx);
     if let Some(drop_secs) = drop_pinecrest_after {
@@ -343,6 +427,10 @@ async fn run_demo(
     }
 
     println!("\nShutting down board demo...");
+    let _ = live_stop_tx.send(());
+    if let Some(task) = live_task {
+        let _ = task.await;
+    }
     board.shutdown().await;
     let _ = harlow_stop_tx.send(());
     if let Some(tx) = pinecrest_stop_opt {
@@ -351,6 +439,35 @@ async fn run_demo(
     let _ = harlow_task.await;
     let _ = pinecrest_task.await;
     Ok(true)
+}
+
+fn stamp_for_live(
+    mut stage: seamline_map::SourceIncident,
+    now: OffsetDateTime,
+) -> seamline_map::SourceIncident {
+    stage.updated_at = now;
+    if stage.created_at > now {
+        stage.created_at = now;
+    }
+    if let Some(at) = stage.location_updated_at
+        && at > now
+    {
+        stage.location_updated_at = Some(now);
+    }
+    for unit in &mut stage.units {
+        if unit.dispatched_at > now {
+            unit.dispatched_at = now;
+        }
+        if unit.status_at > now {
+            unit.status_at = now;
+        }
+    }
+    for note in &mut stage.notes {
+        if note.at > now {
+            note.at = now;
+        }
+    }
+    stage
 }
 
 fn build_demo_ticketscad_truncated_eido(
@@ -453,4 +570,21 @@ fn build_demo_ticketscad_truncated_eido(
         },
     );
     Ok(serde_json::to_value(to_eido(&norm.incident, mapping)?)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stamp_for_live_clamps_future_timestamps_and_preserves_past_opened() {
+        let opened = OffsetDateTime::now_utc() - time::Duration::minutes(3);
+        let future_stage = scenario::structure_fire(1, opened)[4].clone();
+        let now = OffsetDateTime::now_utc();
+        let stamped = stamp_for_live(future_stage, now);
+        assert_eq!(stamped.created_at, opened);
+        assert_eq!(stamped.updated_at, now);
+        assert!(stamped.units.iter().all(|u| u.status_at <= now));
+        assert!(stamped.notes.iter().all(|n| n.at <= now));
+    }
 }

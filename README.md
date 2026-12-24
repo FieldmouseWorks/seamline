@@ -52,7 +52,15 @@ snapshot timeline, and raw EIDO JSON. Press **`L`** to toggle each neighbor's
 local CAD codes beside the NENA common labels, **`C`** for recently closed
 calls, and **`/`** to filter.
 
-Press `Ctrl-C` to stop, then run the fault-injection variant to drop
+Press `Ctrl-C` to stop, then try live playback — streaming real unit dispatches,
+status changes, and closures over the mTLS STA-024 WebSockets every few seconds
+so you can watch a call move from **Holding** into **Active** in real time:
+
+```bash
+cargo run -p seamline-cli -- board demo --live
+```
+
+Or run the fault-injection variant (combinable with `--live`) to drop
 Pinecrest's STA-024 notifier after 10 seconds and watch its last-known calls
 stay visibly flagged instead of disappearing silently:
 

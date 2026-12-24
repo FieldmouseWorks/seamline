@@ -387,6 +387,15 @@
     background: rgba(239, 68, 68, 0.16);
   }
 
+  tbody tr.row-updated {
+    animation: row-flash 1.6s ease-out;
+  }
+
+  @keyframes row-flash {
+    0% { background: rgba(56, 189, 248, 0.32); }
+    100% { background: transparent; }
+  }
+
   td {
     padding: 8px 10px;
     vertical-align: top;
@@ -850,6 +859,8 @@
     selectedKey: null,
     rawOpenKey: null,
     rawCache: new Map(),
+    seenUpdates: new Map(),
+    recentlyUpdated: new Set(),
   };
 
   const els = {
@@ -1065,9 +1076,11 @@
 
   function buildRow(inc) {
     const key = incKey(inc);
-    const tr = el("tr",
-      (inc.feed_stale ? "row-stale " : "") + (state.selectedKey === key ? "selected" : "")
-    );
+    const classes = [];
+    if (inc.feed_stale) classes.push("row-stale");
+    if (state.selectedKey === key) classes.push("selected");
+    if (state.recentlyUpdated.has(key)) classes.push("row-updated");
+    const tr = el("tr", classes.join(" "));
     tr.addEventListener("click", () => {
       state.selectedKey = key;
       renderAll();
@@ -1198,6 +1211,25 @@
   function addKv(grid, k, v) {
     grid.appendChild(el("div", "kv-k", k));
     grid.appendChild(el("div", "kv-v", v));
+  }
+
+  async function loadRawEido(inc) {
+    const k = incKey(inc);
+    try {
+      const url = "/api/incidents/" + encodeURIComponent(inc.source_id) + "/" + encodeURIComponent(inc.tracking_id) + "/raw";
+      const resp = await fetch(url);
+      if (resp.ok) {
+        const json = await resp.json();
+        state.rawCache.set(k, JSON.stringify(json, null, 2));
+      } else {
+        state.rawCache.set(k, "Failed to load raw EIDO (HTTP " + resp.status + ")");
+      }
+    } catch (err) {
+      state.rawCache.set(k, "Error loading raw EIDO: " + String(err));
+    }
+    if (state.rawOpenKey === k && state.snapshot) {
+      renderDrawer(state.snapshot);
+    }
   }
 
   function renderDrawer(snap) {
@@ -1353,19 +1385,8 @@
         return;
       }
       state.rawOpenKey = k;
-      try {
-        const url = "/api/incidents/" + encodeURIComponent(inc.source_id) + "/" + encodeURIComponent(inc.tracking_id) + "/raw";
-        const resp = await fetch(url);
-        if (resp.ok) {
-          const json = await resp.json();
-          state.rawCache.set(k, JSON.stringify(json, null, 2));
-        } else {
-          state.rawCache.set(k, "Failed to load raw EIDO (HTTP " + resp.status + ")");
-        }
-      } catch (err) {
-        state.rawCache.set(k, "Error loading raw EIDO: " + String(err));
-      }
       renderDrawer(state.snapshot);
+      await loadRawEido(inc);
     });
     rawCard.appendChild(btn);
 
@@ -1402,6 +1423,23 @@
   }
 
   function applySnapshot(snap) {
+    const hadPrevious = state.snapshot !== null;
+    state.recentlyUpdated.clear();
+    if (snap && Array.isArray(snap.incidents)) {
+      for (const inc of snap.incidents) {
+        const key = incKey(inc);
+        const stamp = (inc.last_update || "") + "|" + (inc.history ? inc.history.length : 0);
+        const prev = state.seenUpdates.get(key);
+        if (hadPrevious && prev !== stamp) {
+          state.recentlyUpdated.add(key);
+          state.rawCache.delete(key);
+          if (state.rawOpenKey === key) {
+            loadRawEido(inc);
+          }
+        }
+        state.seenUpdates.set(key, stamp);
+      }
+    }
     state.snapshot = snap;
     if (snap && typeof snap.server_now_ms === "number") {
       state.clockSkewMs = snap.server_now_ms - Date.now();
