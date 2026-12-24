@@ -369,9 +369,8 @@ This is more than an experiment when all of these hold:
 ## Open, and the owner's to decide
 
 - **Name.** "Seamline" is a working name.
-- **License.** `MIT OR Apache-2.0` is the current working default, not yet finalized.
-- **Publishing.** Published as a public open civic reference repository at
-  `FieldmouseWorks/seamline` (`MIT OR Apache-2.0`).
+- **License.** Dual-licensed under `MIT OR Apache-2.0` (published alongside
+  `LICENSE-MIT` and `LICENSE-APACHE` at `FieldmouseWorks/seamline`).
 - **Outside contact.** Asking NENA what license its schema carries (G-01),
   and whether to show this to the author of the independent test
   specification or to anyone else who knows the standard. Gate item 6 depends

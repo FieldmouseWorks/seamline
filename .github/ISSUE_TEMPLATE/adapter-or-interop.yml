@@ -1,0 +1,30 @@
+name: CAD Adapter / Interop Report
+description: Propose a new CAD source adapter or report results testing Seamline against another EIDO / STA-024 system
+title: "[interop]: "
+labels: ["interop"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report results from running `seamline check` or `seamline convey` against another EIDO/STA-024
+        implementation, or propose a new source adapter crate.
+        **Reminder:** use synthetic test incidents and `.example` domains only — never attach real CAD exports or CJI.
+  - type: input
+    id: system
+    attributes:
+      label: External CAD, EIDO tool, or STA-024 peer
+      placeholder: "e.g. Resgrid Core, CAD XML export, vendor STA-024 test sandbox"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What you tested or want to integrate
+      description: Include commands run, schema/rule results, or API/wire format details.
+    validations:
+      required: true
+  - type: textarea
+    id: gaps
+    attributes:
+      label: Wire/model mismatches or standards gaps noticed (optional)
+      description: Anything that couldn't be mapped cleanly into EIDO or STA-024.

@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+publish = false
 description = "View-only multi-agency incident board subscribing to NENA-STA-024 mTLS EIDO feeds"
 
 [lints]

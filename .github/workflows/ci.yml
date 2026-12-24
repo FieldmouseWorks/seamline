@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Format, Clippy, Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Build workspace docs
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --locked --workspace --no-deps
+
+  test:
+    name: Workspace Tests, Demo & PIDF-LO XSD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Fetch pinned NENA schemas
+        run: scripts/fetch-nena-schema.sh --with-sample
+      - name: Run workspace test suite
+        run: cargo test --locked --workspace
+      - name: Run end-to-end demos and 35-defect self-test
+        run: |
+          cargo run --locked -p seamline-cli -- demo --scenario fire --out out/fire
+          cargo run --locked -p seamline-cli -- demo --scenario overpass --out out/overpass
+      - name: Cache IETF/OGC PIDF-LO XSD schemas
+        uses: actions/cache@v4
+        with:
+          path: vendor-ietf
+          key: vendor-ietf-${{ hashFiles('scripts/validate-pidf-xsd.sh') }}
+      - name: Install libxml2 (xmllint)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+      - name: Validate emitted PIDF-LO payloads against IETF/OGC XSDs
+        run: scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json
+
+  test-offline:
+    name: Offline Waiver Build (No Schemas)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run tests with SEAMLINE_SKIP_SCHEMA_TESTS=1
+        env:
+          SEAMLINE_SKIP_SCHEMA_TESTS: "1"
+        run: cargo test --locked --workspace

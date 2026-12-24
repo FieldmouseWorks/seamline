@@ -35,7 +35,7 @@ const DEFAULT_RECEIVED: &str = "2026-03-14T02:38:12-05:00";
 #[command(
     name = "seamline",
     version,
-    about = "Simulate a CAD feed, convert it to EIDO, and check the result"
+    about = "Open reference implementation of NENA EIDO (STA-021.1b) and STA-024 mTLS multi-agency CAD conveyance"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -174,7 +174,7 @@ enum TicketsCadAction {
         /// Fixed UTC offset for TicketsCAD's naive MySQL datetimes (e.g. -05:00 or +00:00)
         #[arg(long, default_value = "+00:00", allow_hyphen_values = true)]
         source_offset: String,
-        /// Fallback [agencies.<CODE>] entry when responder org_id has no ORG-<id> key
+        /// Fallback `[agencies.<CODE>]` entry when responder `org_id` has no `ORG-<id>` key
         #[arg(long, default_value = "DEFAULT")]
         default_agency: String,
         /// Where to write the EIDO; standard output when omitted
@@ -200,7 +200,7 @@ enum TicketsCadAction {
         /// Fixed UTC offset for TicketsCAD's naive MySQL datetimes (e.g. -05:00 or +00:00)
         #[arg(long, default_value = "+00:00", allow_hyphen_values = true)]
         source_offset: String,
-        /// Fallback [agencies.<CODE>] entry when responder org_id has no ORG-<id> key
+        /// Fallback `[agencies.<CODE>]` entry when responder `org_id` has no `ORG-<id>` key
         #[arg(long, default_value = "DEFAULT")]
         default_agency: String,
         /// Maximum allowed webhook timestamp drift in seconds

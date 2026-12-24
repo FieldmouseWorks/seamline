@@ -18,6 +18,7 @@ referred to but has not yet been read line by line.
 
 ## About the published files
 
+<a id="g-01"></a>
 **G-01. NENA's schema files carry no license.**
 The `NENA911/EIDO-JSON` repository declares none, so copying its files into an
 open-source repository is not clearly allowed.
@@ -28,17 +29,20 @@ folder. The tests that need it fail without it, unless waived on purpose with
 values are committed; the standard's descriptions of them are not.
 *Open:* ask NENA what license they intend.
 
+<a id="g-02"></a>
 **G-02. The schema is an OpenAPI 3.0 document, not a JSON Schema.**
 *Choice:* validate its schema objects as JSON Schema draft 7, with format
 checking on. Two independent validators (Rust `jsonschema`, Python
 `jsonschema`) agree on NENA's sample and on every EIDO built here.
 
+<a id="g-03"></a>
 **G-03. Person and vehicle content points into a large tree of NIEM files.**
 One of the two references is written with a doubled slash
 (`NIEMComponents//nc.yaml`).
 *Choice:* do not follow them; anything under those two members is accepted.
 Persons and vehicles are outside the current profile (G-18).
 
+<a id="g-04"></a>
 **G-04. The schema accepts much that the text forbids.**
 It does not forbid members it does not define, so a misspelled name validates
 and its content is lost. It does not check code-list values, the "at least
@@ -51,6 +55,7 @@ Measured here: of 35 defects planted in a valid EIDO, the schema alone reports
 set (`R1`–`R12`) and 16 added here (`S1`–`S16`), plus a self-test that plants
 defects covering every rule and confirms the expected check reports each one.
 
+<a id="g-05"></a>
 **G-05. The text and the schema disagree in places.**
 - The incident's dispositions are `disposition` in the text's table and
   `dispositionComponent` in the schema.
@@ -66,6 +71,7 @@ defects covering every rule and confirms the expected check reports each one.
 *Choice:* follow the schema for member names, since it is what a validator
 enforces. Compare the fixed part of identifiers without regard to case.
 
+<a id="g-17"></a>
 **G-17. The revision is pinned.**
 Everything here targets NENA-STA-021.1b and `eidoVersion` "1.0". A 021.1.1
 revision was merged into NENA's repository in June 2025 and reverted in
@@ -73,6 +79,7 @@ May 2026.
 
 ## Identity and trust
 
+<a id="g-06"></a>
 **G-06. Identifier formats are defined in another standard.**
 Agency, agent, element, call and incident identifiers are defined in
 NENA-STA-010.
@@ -90,6 +97,7 @@ NENA's own sample identifies seven components with bare UUIDs instead of the
 `eidodatacomponent` URN, so rule S9 warns and does not fail.
 Fictional agencies here use the reserved `.example` domain.
 
+<a id="g-07"></a>
 **G-07. Three code lists live outside the EIDO standard.**
 Agent roles, agency types (`urn:emergency:service:responder`) and call states
 belong to registries defined in NENA-STA-010 and IANA emergency registries.
@@ -107,6 +115,7 @@ unit's crew, is a placeholder.
 *Open:* read NENA-STA-010 Section 10 / IANA registries in full, verify the
 `"psap"` and casing discrepancies, and check against them.
 
+<a id="g-08"></a>
 **G-08. A unit's agency is reachable only through its agents.**
 A unit must name at least one agent (2.20), and it is the agent that names an
 agency. A CAD feed usually knows which agency a unit belongs to and often
@@ -114,33 +123,40 @@ does not share who is on it.
 *Choice:* one agent per unit, named after the unit (`e41@riverbendfire.example`),
 carrying the agency.
 
+<a id="g-21"></a>
 **G-21. Who owns the incident.**
 One agency at most may be marked as owning an incident (2.6). A CAD feed does
 not say who that is.
 *Choice:* the dispatch center whose CAD the incident came from.
 
+<a id="g-12"></a>
 **G-12. The standard assumes NG9-1-1 credentials.**
 EIDOs must travel over TLS, and only between systems authenticated under i3
 (4, Security Impacts). A project outside an NG9-1-1 network cannot obtain
 those credentials.
-*Choice, for when transport is added:* mutual TLS with a certificate authority
-of the project's own, built so real credentials can replace it. Nothing is
-transmitted in this step.
+*Choice:* `seamline-convey` enforces mutual TLS with standard PEM trust-store
+and peer-certificate inputs plus a local test CA generator (`seamline convey
+init-ca`), built so real NG9-1-1 / PCA credentials can drop in unchanged (see
+also `G-41`).
 
 ## Location
 
+<a id="g-09"></a>
 **G-09. PIDF-LO describes where a person or device is; an incident is neither.**
 Its `entity` attribute is mandatory.
 *Choice:* `pres:<incident>@<agency>`.
 
+<a id="g-10"></a>
 **G-10. An address and its coordinates are one place described two ways.**
 *Choice:* one PIDF-LO with a `<tuple>` for each, following RFC 5491 rules 2
 and 3, not two location components that a receiver could not tell apart.
 
+<a id="g-14"></a>
 **G-14. A CAD has one incident location; the standard has several kinds.**
 *Choice:* send it as `CurrentIncident`, since an EIDO states what the sender
 knows now.
 
+<a id="g-20"></a>
 **G-20. PIDF-LO validation against the IETF/OGC XSD schemas.**
 NENA's OpenAPI schema treats `locationByValue`, `crossStreetByValue` and
 `intersectingStreetByValue` as plain strings, so JSON Schema validation never
@@ -159,6 +175,7 @@ XSD validator against NENA's own `Sample call transfer EIDO.json` fails: its
 child element.
 *Open:* test emitted PIDF-LOs against a real receiving NG9-1-1 / CAD system.
 
+<a id="g-24"></a>
 **G-24. NENA CLDXF requires spelled-out street elements; real CADs abbreviate.**
 NENA-STA-004 (CLDXF) spells out street directionals and types (`North`,
 `Street`) rather than USPS/CAD abbreviations (`N`, `ST`). In practice, even
@@ -173,6 +190,7 @@ scenarios emit CLDXF-compliant spelled-out values (`North`, `Street`, `West`).
 Real-source adapters (M1+) must state whether they pass raw CAD tokens through
 or expand them via a USPS-to-CLDXF table.
 
+<a id="g-25"></a>
 **G-25. Grade-separated overpasses, directional freeways, ramps, mileposts and rail corridors.**
 In a consolidated CAD geofile, hundreds of street segments are grade-separated
 stacked segments (overpasses crossing surface streets at identical 2D
@@ -188,6 +206,7 @@ link surface roads underneath via `crossStreetByValue` /
 `intersectingStreetByValue`. Receiving CADs still cannot parse deck/lane
 semantics from structured fields alone.
 
+<a id="g-26"></a>
 **G-26. Per-street-side and per-address jurisdiction overrides.**
 Real consolidated CAD geofiles routinely split municipality and agency
 jurisdiction between the left and right sides of a street segment (or lanes on
@@ -199,6 +218,7 @@ jurisdictions from coordinates or simple polygon lookup alone.
 assignments and carry all involved agencies explicitly in `agencyComponent`
 and `dispatchComponent`.
 
+<a id="g-27"></a>
 **G-27. Non-aligned multi-discipline boundaries vs. EIDO's single owner and single dispatch group.**
 In a consolidated Police/Fire/EMS center, Police boundaries, Fire response
 districts, EMS zones and specialty-unit zones (e.g. K9 fallback chains) do not
@@ -213,6 +233,7 @@ scalar `beatOrDispatchGroupText` string on `incidentComponent`.
 own `dispatchComponent`, and note the single `beatOrDispatchGroupText`
 limitation explicitly.
 
+<a id="g-28"></a>
 **G-28. Partial-discipline clearances and per-agency dispositions on joint calls.**
 On a multi-discipline incident, Fire and EMS routinely clear or transport well
 before Police finish a crash investigation or report. EIDO attaches
@@ -226,15 +247,18 @@ leaving per-agency disposition attribution as an open EIDO limitation.
 
 ## Mapping local codes to common ones
 
+<a id="g-13"></a>
 **G-13. A local code the mapping does not cover.**
 The standard asks for the common value that "most closely corresponds".
 *Choice:* the adapter refuses to convert and lists every unmapped code. It
 never guesses and never drops data quietly. A common value that is not in its
 registry is refused when the mapping file is read.
 
+<a id="g-15"></a>
 **G-15. Disposition codes 46 to 100 are listed as reserved.**
 *Choice:* refuse them.
 
+<a id="g-22"></a>
 **G-22. No `Pending` or `Holding` common incident status exists.**
 Section 3.3 (`EIDO-IncidentStatus-Common`) defines ten values (`Active`,
 `Cancelled`, `Closed`, `FireUnderControl`, `NewLocation`, `ReOpened`,
@@ -246,6 +270,7 @@ dispatcher need.
 `incidentStatusInternalText`; a board distinguishes holding calls by the
 absence of `ResourcesAssigned` / `emergencyResourceComponent`.
 
+<a id="g-11"></a>
 **G-11. An EIDO wants a "last updated" time and author on every component.**
 A CAD feed usually carries far fewer.
 *Choice:* the most specific time and author the feed has: a note uses its own
@@ -256,10 +281,12 @@ their join/creation time without `updatedByAgentReference`. Where the feed
 carries no per-component author (units, dispatches, dispositions), the
 operator who made the incident's latest change stands in.
 
+<a id="g-16"></a>
 **G-16. An EIDO is a snapshot, not a history (2).**
 *Choice:* each change produces a complete new EIDO. Every note still attached
 to the incident is sent every time, as 2.15 requires.
 
+<a id="g-23"></a>
 **G-23. Snapshot delivery drops earlier unit milestone timestamps.**
 Because each `EmergencyResource` carries only its current status and one
 `lastUpdateTimeStamp`, once a unit moves from Dispatched to EnRoute to OnScene
@@ -268,6 +295,7 @@ to Cleared, its earlier milestone timestamps disappear from subsequent EIDOs.
 record each incoming EIDO update as it arrives (or display narrative notes),
 since later snapshots will not repeat prior status times.
 
+<a id="g-19"></a>
 **G-19. Notes are HTML.**
 *Choice:* text from a CAD is always escaped into one paragraph, so it can
 never be read as markup. A receiver must still treat incoming notes as
@@ -281,6 +309,7 @@ running in local rootless `podman` containers over its External API v1 and
 signed outbound webhooks (`X-Webhook-Signature-V2`). Zero patches were applied
 to TicketsCAD.
 
+<a id="g-29"></a>
 **G-29. External API read/write asymmetry: assignments and notes cannot be fetched via REST.**
 `GET /api/external/v1/incidents/<id>` returns only the `ticket` row (`t.*`),
 `in_type_name` and `primary_responder_name` — no unit assignments and no
@@ -299,6 +328,7 @@ carry only the `ticket` row and initial description.
 *Open:* durable local state or an upstream read endpoint in TicketsCAD would
 be needed for crash-safe restart recovery mid-incident.
 
+<a id="g-30"></a>
 **G-30. Narrative note truncation (120 bytes) and missing text on Web UI notes.**
 Because External API v1 has no `GET` endpoint for action notes, the only
 source of post-creation narrative is the `incident.note_added` webhook — and
@@ -319,6 +349,7 @@ omits notes with no API workaround, the M3 board must display an explicit
 incomplete/truncated-narrative indicator so a dispatcher never assumes they are
 reading the complete log.
 
+<a id="g-31"></a>
 **G-31. `responder.status_changed` overloads `target_id` with `assign_id` and omits `ticket_id` and `responder_id`.**
 When a unit's assignment status changes via
 `PATCH /incidents/<id>/assignments/<aid>`, TicketsCAD emits
@@ -330,6 +361,7 @@ reverse index on `assign.created` so subsequent status webhooks resolve cleanly
 to the affected incident and unit, and emits a diagnostic warning if an unknown
 `assign_id` arrives from before adapter startup.
 
+<a id="g-32"></a>
 **G-32. Mixed timezones inside the same CAD and the same webhook.**
 TicketsCAD webhook envelopes (`timestamp`, `data.event_time`) emit UTC
 RFC 3339 (`2026-12-03T17:45:20Z`), whereas `ticket` and `responder` columns
@@ -344,6 +376,7 @@ normalizes every timestamp in an emitted EIDO to one uniform RFC 3339 offset.
 *Open:* a fixed offset does not automatically cross DST transitions; IANA
 timezone support would be needed for long-running production deployments.
 
+<a id="g-33"></a>
 **G-33. Single free-text `street` string vs. RFC 5139 / CLDXF structured civic elements.**
 TicketsCAD stores an incident's street address as one unparsed `street` string
 (`"418 N Granary St"`) plus `city`, `state` and `address_about`, with no
@@ -357,6 +390,7 @@ treats `(0.0, 0.0)` as absent coordinates with a warning. Free-text
 intersections, highway mileposts or non-US formats remain best-effort inside
 `<ca:RD>`.
 
+<a id="g-34"></a>
 **G-34. Coarse status/severity scales, numeric-only `_by` and `disposition_id`, and single-org model.**
 TicketsCAD tickets carry only three status values (`1` Closed, `2` Open, `3`
 Scheduled — no incident-level `ResourcesAssigned`/`ResourcesEnroute`/
@@ -373,6 +407,7 @@ instead of synthesizing local statuses the CAD does not store; resolve numeric
 and numeric IDs in the mapping; and map units via `DEFAULT` (with `ORG-<id>`
 opt-in for multi-org installs).
 
+<a id="g-35"></a>
 **G-35. Duplicate webhook event families and local TLS/SSRF configuration.**
 Subscribing with wildcards (`*` or `incident.*`) delivers both canonical audit
 events (`incident.status_changed`, `incident.closed`, `incident.note_added`)
@@ -386,6 +421,7 @@ in `parse_webhook_event`, enforce a 1 MiB body cap and constant-time
 `X-Webhook-Signature-V2` + timestamp replay checks (`300s`) before JSON
 parsing, and deduplicate retries/replays by `X-Webhook-Delivery`.
 
+<a id="g-36"></a>
 **G-36. Off-incident unit readiness (fleet status) vs. incident-scoped EIDOs.**
 In real dispatch operations, units have statuses even when not assigned to any
 call — available in quarters, available on radio, out of service mechanical,
@@ -408,6 +444,7 @@ Observed directly from the ANSI-approved `NENA-STA-024.1.1-2025` specification
 and the two official NENA911 repositories (`WebSocket-Subscribe-Notify` v1.1
 at `518ad6c`, `EIDO-Conveyance-Incident-Data-API` v1.0.1 at `20f2994`).
 
+<a id="g-37"></a>
 **G-37. NENA's published `websocket.yaml` (v1.1) has schema defects and disagrees with the standard's text.**
 Like `EIDO-JSON` (`G-01`), both STA-024 GitHub repositories declare no license.
 Reading `schema/websocket.yaml` alongside `NENA-STA-024.1.1-2025` exposes
@@ -441,6 +478,7 @@ core subscribe/notify objects (`statusText`, `requestId`, `subscriptionId`,
 wrapper discrimination in Rust, and validate emitted core messages against the
 pinned YAML in tests.
 
+<a id="g-38"></a>
 **G-38. Contradictory rules on `maxRate` negotiation and re-subscription edits.**
 - For `maxRate`, table 3.3.4.1.2.1 (p. 21) and 3.14.7 (p. 65) state the
   notifier's returned period *"May be a shorter period than requested but not
@@ -458,6 +496,7 @@ interval, never shorten it below the subscriber's requested floor) and follow
 3.3.1 / 3.3.4.1.1 for renewals (`subscribe` with `subscriptionId` resets
 `expires` only and refuses conflicting new-subscription parameters with `400`).
 
+<a id="g-39"></a>
 **G-39. `qualFilter` mandates remote `m4` macro expansion and POSIX `expr` evaluation.**
 Section 3.5.1 (pp. 35–38) specifies `qualFilter` as a subscriber-supplied
 `m4` macro expanded on the notifier, followed by `[JSONPath]` substitution
@@ -472,6 +511,7 @@ is a severe security and DoS hazard.
 requests specifying `qualFilter` are refused cleanly with `406 Not Acceptable`
 (with a clear `statusText` explaining why).
 
+<a id="g-40"></a>
 **G-40. REST path casing and naming mismatches between STA-024 text and `incidentdata.yaml`.**
 `incidentdata.yaml` (v1.0.1, tagged `NENA-STA-024.1.1-2025`) defines base path
 `/IncidentData/v1` (lowercase `v1`) and dereference factory
@@ -487,6 +527,7 @@ and `/IncidentData/Versions`), enforcing `Accept: application/emergency.eido+jso
 (defaulting to major version 1 when `Accept` is omitted per 3.11, and returning
 `406` for unsupported major versions).
 
+<a id="g-41"></a>
 **G-41. External NG9-1-1 infrastructure dependencies (PCA PKI, S/AL, ECRF, IDX, Logger FE, DRM).**
 STA-024 requires mutual TLS with credentials traceable to the NG9-1-1 PSAP
 Credentialing Agency (3.2, 3.15), endpoint discovery via S/AL and ECRF (3.1),
@@ -503,6 +544,7 @@ transport strictly view-only (no `Push` write commands `requestForService`,
 `resourceMessage`, `requestAwareness`, `cancelRequest` — returning `501 Not
 implemented` per 3.3.3 and ROADMAP Rule 10).
 
+<a id="g-42"></a>
 **G-42. WebSocket subprotocol naming (`emergency-ent` vs. `emergency-ent1.1`/`1.0`) and frame size bounds.**
 Section 3.2 (p. 12) names the protocol `"emergency-ent"`, while section
 3.2.1.1.2 (pp. 13–14) and IANA section 4.1 (p. 69) specify
@@ -521,6 +563,7 @@ reactively on subscriber `413`.
 
 ## View-only shared board (M3)
 
+<a id="g-43"></a>
 **G-43. `NotesType` has no structured completeness or truncation field.**
 When an upstream CAD adapter knows a narrative may be incomplete — such as
 TicketsCAD v4 truncating `note_preview` at 120 bytes or omitting Web UI note
@@ -534,6 +577,7 @@ warning in plain English, and `seamline-board` detects the prefix to light up an
 explicit `INCOMPLETE NARRATIVE` badge on both the queue row and the detail
 narrative panel.
 
+<a id="g-44"></a>
 **G-44. STA-024 `minRate` pulse proves transport liveness, not upstream CAD liveness.**
 A neighboring center's STA-024 notifier can continue sending empty `minRate`
 keep-alives even if the adapter between its CAD and the notifier has stopped
@@ -548,15 +592,15 @@ quiet incidents.
 
 ## Not built yet, and where it attaches
 
+<a id="g-18"></a>
 **G-18. Outside the current profile.**
 - Calls, callbacks, persons, vehicles, alarms, links and merges: more
   components in `seamline-eido`, checked by the same rules (`S13`–`S16`
   already check person roles, vehicle relationships, report number types, and
   call/agency/agent/element identifiers in raw JSON).
-- Moving EIDOs between systems (NENA-STA-024, WebSocket subscribe and notify),
-  and the board that subscribes: M2 and M3.
 - Requests for service between centers, the write path: defined by the same
-  conveyance standard.
+  conveyance standard (`seamline-convey` currently refuses push write commands
+  with `501`, `G-41`).
 - Additional external CAD sources (e.g. Resgrid Core or a commercial CAD
   export): attach as sibling adapter crates depending on `seamline-map`,
   following the same boundary established by `seamline-ticketscad` in M1.

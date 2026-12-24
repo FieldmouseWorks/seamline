@@ -1,0 +1,45 @@
+name: Standards Gap / Spec Review
+description: Confirm, dispute, or report a gap in NENA-STA-021, NENA-STA-024, NENA-STA-010, or APCO code lists
+title: "[gap]: "
+labels: ["standards-gap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to confirm, challenge, or add an entry in `docs/GAPS.md`.
+        **Reminder:** synthetic `.example` data only — never paste real incident data, agency credentials, or CJI.
+  - type: dropdown
+    id: action
+    attributes:
+      label: What kind of feedback is this?
+      options:
+        - Confirming an existing GAPS.md entry from experience
+        - Disputing or correcting an existing GAPS.md entry
+        - Reporting a new standards gap or contradiction
+        - Contributing NENA-STA-010 / IANA registry details (G-06 / G-07)
+    validations:
+      required: true
+  - type: input
+    id: entry
+    attributes:
+      label: Existing GAPS.md ID(s), if any
+      placeholder: "e.g. G-07, G-37, G-39 (or leave blank if new)"
+  - type: input
+    id: standard
+    attributes:
+      label: Standard and section reference
+      placeholder: "e.g. NENA-STA-021.1b section 2.15, NENA-STA-024.1.1-2025 section 3.4.2"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What the standard says vs. what happens in practice
+      description: Cite section numbers, schema lines, or observed behavior from a synthetic test.
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: Suggested choice or change in Seamline (optional)
+      description: What should Seamline check, emit, or document differently?

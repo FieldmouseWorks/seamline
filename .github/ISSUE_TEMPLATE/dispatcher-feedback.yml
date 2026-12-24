@@ -1,0 +1,35 @@
+name: Dispatcher / Operations Feedback
+description: Critique the shared incident board, agency code mappings, or EIDO fields from a working PSAP perspective
+title: "[ops]: "
+labels: ["dispatcher-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        No coding experience needed. If you work in dispatch, PSAP operations, or CAD administration,
+        your judgment directly shapes Seamline's board, mappings, and gap register.
+        **Reminder:** never share real incident numbers, addresses, names, or CJI.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area of feedback
+      options:
+        - Multi-agency board layout / columns / workflow (seamline board demo)
+        - Local code mapping files (fixtures/mappings/)
+        - Missing operational information in EIDO
+        - Stale-feed / incomplete-narrative warning behavior
+        - Other operational feedback
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What worked well or fell short?
+      description: Describe what a dispatcher working a neighbor's call would actually need to see or do.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Operational context (optional, keep generic)
+      placeholder: "e.g. Consolidated Police/Fire/EMS center, mutual-aid border corridor, secondary PSAP transfer..."

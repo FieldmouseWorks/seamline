@@ -24,12 +24,24 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="${root}/vendor-nena"
 mkdir -p "${dest}"
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  else
+    echo "error: sha256sum or shasum is required to verify fetched NENA schemas" >&2
+    exit 1
+  fi
+}
+
 fetch() { # url, destination, expected sha256
   local tmp
   tmp="$(mktemp)"
-  curl --fail --silent --show-error --location --max-time 60 -o "${tmp}" "$1"
+  curl --fail --silent --show-error --location --max-time 60 \
+    --retry 3 --retry-delay 2 --retry-all-errors -o "${tmp}" "$1"
   local got
-  got="$(sha256sum "${tmp}" | cut -d' ' -f1)"
+  got="$(sha256_file "${tmp}")"
   if [[ "${got}" != "$3" ]]; then
     rm -f "${tmp}"
     echo "checksum mismatch for $1: expected $3, got ${got}" >&2

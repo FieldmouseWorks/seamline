@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Standards Gap Register (docs/GAPS.md)
+    url: https://github.com/FieldmouseWorks/seamline/blob/main/docs/GAPS.md
+    about: Read all 44 documented NENA STA-021 / STA-024 / CAD gaps before filing a new one.
+  - name: Contributing Guide
+    url: https://github.com/FieldmouseWorks/seamline/blob/main/CONTRIBUTING.md
+    about: Setup instructions, project rules, and ways for dispatchers, standards reviewers, and developers to help.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/FieldmouseWorks/seamline/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.

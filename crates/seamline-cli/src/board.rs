@@ -321,6 +321,9 @@ async fn run_demo(
             "  Fault injection:   stopping Pinecrest feed after {drop_secs}s to show STALE/FEED LOST handling"
         );
     }
+    println!(
+        "  Tip: click any call for narrative & raw EIDO; press L for local codes, C for closed calls."
+    );
     println!("  Press Ctrl-C to stop.");
 
     let mut pinecrest_stop_opt = Some(pinecrest_stop_tx);
