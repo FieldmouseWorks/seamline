@@ -4,8 +4,7 @@
 # against the authoritative IETF/IANA/OGC XSD schemas using xmllint (libxml2).
 #
 # Schemas are fetched into git-ignored ./vendor-ietf on first run (never
-# committed). Requires `xmllint`, `python3`, and `curl` (on NixOS, run via
-# `nix-shell -p libxml2 --run "scripts/validate-pidf-xsd.sh out/fire/*.eido.json"`).
+# committed). Requires Python 3 and the xmllint executable from libxml2.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
@@ -14,7 +13,11 @@ if [[ $# -lt 1 ]]; then
 fi
 
 if ! command -v xmllint >/dev/null 2>&1; then
-  echo "xmllint (libxml2) is required; e.g. nix-shell -p libxml2 --run \"$0 $*\"" >&2
+  echo "Install xmllint from libxml2 (libxml2-utils on Debian or Ubuntu) and put it on PATH." >&2
+  exit 2
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Install Python 3 and put python3 on PATH." >&2
   exit 2
 fi
 

@@ -178,14 +178,15 @@ fetched schemas unless waived with `SEAMLINE_SKIP_SCHEMA_TESTS=1`.
 
 ### Independent PIDF-LO XSD validation
 
-Optional prerequisites: `xmllint` (`libxml2`) and `python3`. Validates every
+This optional check requires `python3` and `xmllint` on `PATH`. Debian and Ubuntu
+provide them in `python3` and `libxml2-utils`. The first run downloads the schemas
+into `vendor-ietf/`. Subsequent runs use the local copies to validate every
 embedded PIDF-LO XML payload (`locationByValue`, `crossStreetByValue`,
 `intersectingStreetByValue`) against authoritative IETF/IANA/OGC XSD schemas
 (`RFC 3863`, `4119`, `4479`, `5139`, `OGC GML 3.1.1`):
 
 ```bash
 scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json
-# On NixOS: nix-shell -p libxml2 --run "scripts/validate-pidf-xsd.sh out/fire/*.eido.json out/overpass/*.eido.json"
 ```
 
 ### Multi-process NENA-STA-024 conveyance over mutual TLS
