@@ -1,0 +1,67 @@
+{
+  "conary": "note v1",
+  "change": "4da5gje6w8gws9qx7a3vez6v6v",
+  "repo": {
+    "owner": "FieldmouseWorks",
+    "name": "seamline"
+  },
+  "pr": 7,
+  "url": "https://github.com/FieldmouseWorks/seamline/pull/7",
+  "summary": "validation: use installed Python and libxml2 for schema checks",
+  "task": null,
+  "author": {
+    "kind": "agent",
+    "login": "TusanHomichi",
+    "id": 41281403,
+    "session": null
+  },
+  "landing": {
+    "revision": "a28e6d28aff78b356932e683a567d2d6c3a4b510f7300f1829a498a9e1f219e4",
+    "before": "e50b0523e4c3b86e8052aefc6fc50a86a42b3b4e",
+    "after": "824ba19f6feda271d12f9c4d2e0cf6fc94b1b412",
+    "by": {
+      "kind": "merge",
+      "login": "TusanHomichi",
+      "id": 41281403
+    },
+    "at": 1798669537000
+  },
+  "evidence": [
+    {
+      "kind": "ci",
+      "check": "CodeQL",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/seamline/runs/163610197805"
+    },
+    {
+      "kind": "ci",
+      "check": "Offline Waiver Build (No Schemas)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/seamline/actions/runs/52851485990/job/163609958732"
+    },
+    {
+      "kind": "ci",
+      "check": "Format, Clippy, Docs",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/seamline/actions/runs/52851485990/job/163609958639"
+    },
+    {
+      "kind": "ci",
+      "check": "Workspace Tests, Demo & PIDF-LO XSD",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/seamline/actions/runs/52851485990/job/163609958302"
+    },
+    {
+      "kind": "ci",
+      "check": "Analyze (rust)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/seamline/actions/runs/52851482711/job/163609956435"
+    },
+    {
+      "kind": "ci",
+      "check": "Analyze (actions)",
+      "result": "pass",
+      "source": "https://github.com/FieldmouseWorks/seamline/actions/runs/52851482711/job/163609955970"
+    }
+  ]
+}
