@@ -500,8 +500,10 @@ CADs without needing vendor SDKs or proprietary NDAs.
 - A second unmodified open-source external CAD integration (e.g., Resgrid Core)
   to prove adapter portability across independent data models.
 - Mapping ergonomics for complex consolidated centers (multiple fire and law
-  agencies under one PSAP, overlapping beats/dispatch groups, and 3D
-  grade-separated jurisdictional boundaries).
+  agencies under one PSAP, overlapping beats/`dispatchGroup`s, 3D
+  grade-separated jurisdictional boundaries, verbatim field-override locations
+  without fabricated `civic`/`point`/`servingAgencies`, and never inferring
+  serving jurisdiction from postal `civic.city`).
 
 ### Phase 5 — Modular Presentation Layer & Fast Operational Search *(Planned — TBD)*
 
@@ -515,12 +517,21 @@ CAD search.
   off-incident Fleet Readiness view, attributed/expiring scene-security display
   with no unsafe green shortcuts).
 - Fast, modern Google-style full-text and structured search across live and
-  retained CAD calls (backed by Phase 3's pluggable storage/index seam — CAD
-  call records only, never RMS).
+  retained CAD calls (backed by Phase 3's pluggable storage/index seam —
+  supporting address, common place, unit, narrative, and area queries such as
+  `beat` or distinct reporting/map boxes wherever authorized source or local
+  index metadata supplies them, without conflating beats with reporting boxes;
+  CAD call records only, never RMS).
 - Modular, configurable view presets (columns, filters, local-vs-common toggles,
   agency groupings) so centers can tailor screens without forking the backend.
-- Optional map view honoring 2D/3D coordinates, `placeName`, uncertainty, and
-  staging locations.
+- Optional offline-capable, vendor-neutral map view (open vector/tile stack
+  such as MapLibre + PMTiles/GeoJSON/GeoPackage — no proprietary map API
+  lock-in) honoring 2D/3D coordinates, `placeName`, uncertainty rings, staging
+  locations, and unit AVL pins (`FleetResource.point`, distinguishing fresh,
+  stale, and age-unknown positions via `point.observedAt` independently of feed
+  freshness) — displaying overridden free-text locations verbatim in the call
+  list without noisy clutter, omitting a pin when `point` is absent, and never
+  silently auto-geocoding another agency's unverified text.
 
 ### Phase 6 — Coordination Extensions & Open CAD Backend Skeleton *(Horizon — TBD)*
 
@@ -535,6 +546,45 @@ CAD projects can build tailored operational frontends on top of.
 - Clean command/event API boundary separating agency-tailored dispatch UIs and
   workflows from the standards-driven incident/unit/jurisdiction core so
   compliance or UI changes never force throwing away an entire CAD stack.
+- Pluggable, open-format tiered GIS & routing subsystem (`NENA-STA-006.2`
+  polygons/centerlines in open spatial formats like PostGIS/GeoPackage/GeoJSON
+  + `RFC 5222` LoST/ECRF/LVF concepts — ingesting county exports without
+  proprietary map API lock-in):
+  1. *Local authoritative layer:* PSAP GIS + a separate local agency overlay
+     (common places, mileposts, ramps, 3D overpasses, Fire boxes, PD beats, and
+     separate PD reporting/map boxes for area searches & stats) surviving
+     county GIS refreshes; drives per-discipline ESB polygon routing (never
+     USPS `civic.city`), dynamic `dispatchGroup` console assignment & hot-call
+     splitting, PD beat display for unit selection, and **configurable
+     per-agency Fire/EMS dispatch strategies** — explicit station-order run
+     cards (`call type` apparatus complement + `box` station order honoring
+     real road barriers/access, never naive straight-line distance), road-network
+     AVL closest-unit dispatch (with configurable home-district/travel
+     penalties to prevent units being pulled repeatedly out of their home
+     area), or hybrid modes without forcing one model on every agency.
+  2. *Coordinate-first, pin-drop, & live AVL workflows:* accept direct
+     `lat/lon` (and DMS/USNG) entry or click-to-drop-pin call creation on the
+     map (point-in-polygon jurisdiction/beat/box lookup + nearest cross-streets,
+     preserving `point.method`), preserve beats and reporting/map boxes as
+     distinct first-class searchable area keys, and ingest live unit AVL feeds
+     (`point`, `observedAt`, stale-AVL flagging) for map tracking, optional
+     road-network AVL routing, and proximity-ranked location search.
+  3. *Offline regional buffer:* surrounding county/multi-county GIS and PSAP
+     boundary polygons cached locally so out-of-jurisdiction addresses can
+     surface **candidate owning PSAPs** offline (even without ANI/ALI/WPH2),
+     flagging coverage limits, boundary staleness, and ambiguous/overlapping
+     matches explicitly while preserving the unverified transfer path.
+  4. *Federated peer aliases (future versioned `SIX` extension):* optional
+     cacheable peer-shared common-place / landmark and boundary-hint feeds
+     defined under an explicit versioned `SIX` extension contract (Rule 2) with
+     sharing policy and provenance — kept strictly separate from local
+     authoritative routing layers so peer updates never override local GIS
+     authority.
+  5. *Never hard-block panicked callers:* forgiving fuzzy GIS search for
+     call-taking, non-blocking verbatim override + async geoverification for
+     field-initiated stops, and an explicit unverified/transfer capture state
+     (with optional clearly labeled non-authoritative lookup strictly for
+     finding the right PSAP to transfer to).
 - Opt-in, default-withheld restricted compartments (caller/person/vehicle data
   under explicit access policy) and downstream reporting bridges (e.g., NERIS).
 
