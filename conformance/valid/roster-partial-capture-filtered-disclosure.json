@@ -1,0 +1,43 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "ticketscad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "pinecrest-fire",
+  "generation": "75f68886-2515-4e8d-aeb7-183827dc578c",
+  "sequence": 110,
+  "publishedAt": "2026-12-03T18:20:00Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3"
+  },
+  "source": {
+    "mode": "roster",
+    "closures": "explicit",
+    "coverage": "complete",
+    "verifiedAt": "2026-12-03T18:19:58Z"
+  },
+  "incidents": [
+    {
+      "id": "inc-partial-filtered-1",
+      "number": "TCAD-26-0005",
+      "revision": 5,
+      "detailRevision": 2,
+      "openedAt": "2026-12-03T18:10:00Z",
+      "updatedAt": "2026-12-03T18:19:45Z",
+      "type": { "local": "Assault", "common": "ASSAULT" },
+      "status": { "local": "Open", "common": ["Active"], "queue": "working" },
+      "disciplines": ["police", "ems"],
+      "location": { "text": "902 S Mill St, Riverbend, KS" },
+      "safetyReportAvailable": true,
+      "quality": {
+        "units": { "capture": "partial", "disclosure": "full", "reasons": ["observed_since_startup"] },
+        "notes": {
+          "capture": "partial",
+          "disclosure": "filtered",
+          "reasons": ["upstream_preview", "policy_redacted"]
+        }
+      }
+    }
+  ]
+}

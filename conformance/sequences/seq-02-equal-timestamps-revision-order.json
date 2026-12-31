@@ -1,0 +1,254 @@
+{
+  "id": "seq-02-equal-timestamps-revision-order",
+  "description": "Core §4 reconciliation: equal timestamps ordered by revision; stale lower-sequence feed ignored; conflicting equal-sequence feed raises protocol error; complete disappearance retains revision/terminal watermarks so closed rev 4 cannot reappear as working rev 3; retired generation is fenced.",
+  "homeAgency": "riverbendfire.example",
+  "evalNow": "2026-12-03T17:46:00Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T17:45:20Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T17:45:20Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-02",
+            "number": "26-0003",
+            "revision": 3,
+            "openedAt": "2026-12-03T17:45:19Z",
+            "updatedAt": "2026-12-03T17:45:20Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-02-vanish",
+            "number": "26-0004",
+            "revision": 1,
+            "openedAt": "2026-12-03T17:45:19Z",
+            "updatedAt": "2026-12-03T17:45:20Z",
+            "type": { "local": "Medical", "common": "SICK" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "holding" },
+            "location": { "text": "100 Main St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02",
+        "sequence": 2,
+        "publishedAt": "2026-12-03T17:45:20Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "partial", "verifiedAt": "2026-12-03T17:45:20Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-02",
+            "number": "26-0003",
+            "revision": 4,
+            "openedAt": "2026-12-03T17:45:19Z",
+            "updatedAt": "2026-12-03T17:45:20Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Closed", "common": ["Closed"], "queue": "closed" },
+            "dispositions": [{ "local": "resolved", "common": "01" }],
+            "location": { "text": "418 N Granary St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T17:45:20Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T17:45:20Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-02",
+            "number": "26-0003",
+            "revision": 99,
+            "openedAt": "2026-12-03T17:45:19Z",
+            "updatedAt": "2026-12-03T17:45:20Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02",
+        "sequence": 2,
+        "publishedAt": "2026-12-03T17:45:20Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "partial", "verifiedAt": "2026-12-03T17:45:20Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-02",
+            "number": "26-0003",
+            "revision": 4,
+            "openedAt": "2026-12-03T17:45:19Z",
+            "updatedAt": "2026-12-03T17:45:20Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02",
+        "sequence": 3,
+        "publishedAt": "2026-12-03T17:45:21Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T17:45:21Z" },
+        "incidents": []
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02-v2",
+        "sequence": 0,
+        "publishedAt": "2026-12-03T17:45:25Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T17:45:25Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-02",
+            "number": "26-0003",
+            "revision": 3,
+            "openedAt": "2026-12-03T17:45:19Z",
+            "updatedAt": "2026-12-03T17:45:20Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-02-new",
+            "number": "26-0009",
+            "revision": 1,
+            "openedAt": "2026-12-03T17:45:24Z",
+            "updatedAt": "2026-12-03T17:45:24Z",
+            "type": { "local": "Medical", "common": "SICK" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "holding" },
+            "location": { "text": "200 Oak St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-02",
+        "sequence": 10,
+        "publishedAt": "2026-12-03T17:45:30Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "disposition": "nena:sta021.1b:3.5"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T17:45:30Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-02-retired-zombie",
+            "number": "26-0099",
+            "revision": 1,
+            "openedAt": "2026-12-03T17:45:29Z",
+            "updatedAt": "2026-12-03T17:45:29Z",
+            "type": { "local": "Medical", "common": "SICK" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "holding" },
+            "location": { "text": "300 Pine St" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "incidentId": "inc-seq-02-new",
+    "finalRevision": 1,
+    "finalQueue": "holding",
+    "protocolErrors": 1,
+    "absentIncidentIds": [
+      "inc-seq-02",
+      "inc-seq-02-vanish",
+      "inc-seq-02-retired-zombie"
+    ]
+  }
+}

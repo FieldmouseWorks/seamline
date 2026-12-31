@@ -2,11 +2,11 @@
 
 ## Scope and operational status
 
-Seamline is an open reference implementation of NENA EIDO (`NENA-STA-021.1b`)
-and EIDO Conveyance (`NENA-STA-024.1.1-2025`). It is **not certified for
-production 911 operations** and must **never** be fed live incident data,
-personal information (PII/PHI), agency credentials, or Criminal Justice
-Information (CJI).
+Seamline is an open reference implementation of NENA EIDO (`NENA-STA-021.1b`),
+EIDO Conveyance (`NENA-STA-024.1.1-2025`), and **Seamline Incident Exchange
+(`SIX` v0.1)**. It is **not certified for production 911 operations** and must
+**never** be fed live incident data, personal information (PII/PHI), agency
+credentials, or Criminal Justice Information (CJI).
 
 **Do not include real agency names, real CAD exports, real incident numbers,
 keys, or CJI in GitHub issues, pull requests, or security reports.**
@@ -29,6 +29,11 @@ boundaries in code:
   [docs/GAPS.md](docs/GAPS.md#g-39)).
 - Server-side HTML stripping on untrusted EIDO `notesActionComments` and strict
   read-only HTTP methods on `seamline-board`.
+- `SIX` v0.1 ([spec/core.md](spec/core.md), [spec/http.md](spec/http.md)) models
+  mandatory TLS 1.3 (mTLS or RFC 9700 feed-scoped Bearer), pre-parse compressed
+  and decompressed size ceilings, independent per-domain disclosure/redaction
+  suppression, critical-extension quarantine, and strict non-inference on
+  attributed, expiring scene-security reports.
 
 ## Reporting a vulnerability
 

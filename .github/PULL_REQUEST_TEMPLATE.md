@@ -20,3 +20,4 @@
 - [ ] **Checker independence:** `seamline-check` does not depend on `seamline-eido` model structs or ID builders.
 - [ ] **Planted defect coverage:** any new rule in `seamline-check` has a matching planted defect in `mutate.rs`, and the baseline count in `crates/seamline-sim/tests/nena_schema.rs` + docs is updated.
 - [ ] **Gap register:** any standards ambiguity, contradiction, or CAD mismatch found is documented in `docs/GAPS.md`.
+- [ ] **Docs match actual runs:** `README.md`, `AGENTS.md`, `docs/ROADMAP.md`, and `docs/ARCHITECTURE.md` have no stale paths, commands, URNs, or measured counts.

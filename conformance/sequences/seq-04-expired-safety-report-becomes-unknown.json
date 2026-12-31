@@ -1,0 +1,423 @@
+{
+  "id": "seq-04-expired-safety-report-becomes-unknown",
+  "description": "Positive reported_secure requires visible authorized incident, fresh verified feed within exact sub-second threshold (rejecting implausibly future timestamps), matching discipline, and unexpired uncontradicted attribution. Expired, vanished, stale (30.5s > 30s), future (+60s), or conflicting reports MUST NOT yield reported_secure.",
+  "homeAgency": "riverbendfire.example",
+  "recipientDiscipline": "fire",
+  "staleThresholdSecs": 30,
+  "maxFutureSkewSecs": 5,
+  "evalNow": "2026-12-03T18:05:00.000Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "generation": "gen-seq-04-fresh",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:04:55Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:04:50Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-04-exp",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T17:45:00Z",
+            "updatedAt": "2026-12-03T17:50:00Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "101 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-04-conflict",
+            "revision": 3,
+            "detailRevision": 2,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:04:00Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "202 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-04-valid",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:04:40Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "303 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-04-vanished",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:04:40Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "350 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "subsec-stale-feed",
+        "generation": "gen-seq-04-subsec",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:04:29.500Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:04:29.500Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-04-subsec-stale",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T17:58:00Z",
+            "updatedAt": "2026-12-03T18:04:29Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "404 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "future-skew-feed",
+        "generation": "gen-seq-04-future",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:06:00Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:06:00Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-04-future-ver",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T17:58:00Z",
+            "updatedAt": "2026-12-03T18:04:50Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "505 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-04-exp",
+        "revision": 2,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T17:50:00Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-exp-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T17:49:00Z",
+              "expiresAt": "2026-12-03T17:55:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-04-conflict",
+        "revision": 3,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:04:00Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-c-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Exterior street",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:03:00Z",
+              "expiresAt": "2026-12-03T18:15:00Z"
+            },
+            {
+              "id": "rep-c-2",
+              "sceneStatus": "not_secure",
+              "reportedByAgency": "harlowso.example",
+              "source": "on_scene_command",
+              "scope": "Rear alley",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:03:30Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-04-valid",
+        "revision": 2,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:04:45Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-ok-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:04:30Z",
+              "expiresAt": "2026-12-03T18:14:30Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-04-vanished",
+        "revision": 2,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:04:45Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-van-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:04:30Z",
+              "expiresAt": "2026-12-03T18:14:30Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "subsec-stale-feed",
+        "id": "inc-seq-04-subsec-stale",
+        "revision": 2,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:04:29Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-subsec-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:04:25Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "future-skew-feed",
+        "id": "inc-seq-04-future-ver",
+        "revision": 2,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:04:55Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-future-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:04:50Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "generation": "gen-seq-04-fresh",
+        "sequence": 2,
+        "publishedAt": "2026-12-03T18:04:58Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:04:57Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-04-exp",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T17:45:00Z",
+            "updatedAt": "2026-12-03T17:50:00Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "101 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-04-conflict",
+            "revision": 3,
+            "detailRevision": 2,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:04:00Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "202 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          },
+          {
+            "id": "inc-seq-04-valid",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:04:40Z",
+            "type": { "local": "ASSAULT", "common": "ASSAULT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "303 River Rd" },
+            "safetyReportAvailable": true,
+            "quality": { "safety": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "safetyEvaluations": {
+      "inc-seq-04-exp": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-04-conflict": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "not_secure",
+        "conflict": true,
+        "activeReportCount": 2
+      },
+      "inc-seq-04-valid": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "reported_secure",
+        "conflict": false,
+        "activeReportCount": 1
+      },
+      "inc-seq-04-vanished": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-04-subsec-stale": {
+        "feed": "subsec-stale-feed",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-04-future-ver": {
+        "feed": "future-skew-feed",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      }
+    }
+  }
+}

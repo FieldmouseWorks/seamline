@@ -1,0 +1,85 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.pinecrest911.example",
+  "agency": "pinecrest911.example",
+  "agencies": [
+    {
+      "id": "pinecrestfd.example",
+      "name": "Pinecrest Fire",
+      "externalIds": [{ "system": "fdid", "value": "00456" }]
+    },
+    {
+      "id": "riverbendfire.example",
+      "name": "Riverbend Fire Department",
+      "externalIds": [{ "system": "fdid", "value": "00123" }]
+    }
+  ],
+  "feed": "harlow-mutual-aid",
+  "generation": "3f0b3a4b-5e40-4274-8b2f-2a38a27cc910",
+  "sequence": 42,
+  "publishedAt": "2026-12-03T18:10:05Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3",
+    "primaryUnitStatus": "nena:sta021.1b:3.9",
+    "secondaryUnitStatus": "nena:sta021.1b:3.10",
+    "resourceType": "nena:sta021.1b:3.11"
+  },
+  "source": {
+    "mode": "roster",
+    "closures": "explicit",
+    "coverage": "complete",
+    "verifiedAt": "2026-12-03T18:10:04Z"
+  },
+  "incidents": [
+    {
+      "id": "inc-neighbor-mutual-aid-1",
+      "number": "P26-0912",
+      "revision": 4,
+      "detailRevision": 2,
+      "openedAt": "2026-12-03T18:02:00Z",
+      "updatedAt": "2026-12-03T18:09:40Z",
+      "type": { "local": "SIG-F", "text": "SIGNAL FIRE", "common": "FSTRU" },
+      "status": { "local": "10-97", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+      "priority": { "local": "9", "common": 10 },
+      "disciplines": ["fire"],
+      "servingAgencies": [
+        { "agency": "pinecrestfd.example", "discipline": "fire", "radioChannel": "MUTUAL-TAC-2" }
+      ],
+      "radioChannel": "MUTUAL-TAC-2",
+      "location": {
+        "text": "1200 County Line Rd, Pinecrest, KS",
+        "point": { "lat": 38.5290, "lon": -98.2100, "method": "GPS" }
+      },
+      "units": [
+        {
+          "assignmentId": "a-201",
+          "agency": "pinecrestfd.example",
+          "id": "unit-p-e1",
+          "callsign": "PE1",
+          "kind": { "local": "ENG1", "common": "StructureFireEngineType1" },
+          "status": { "local": "10-97", "primary": "NotAvailable", "secondary": ["OnScene"] },
+          "active": true,
+          "dispatchedAt": "2026-12-03T18:02:30Z",
+          "statusAt": "2026-12-03T18:07:10Z"
+        },
+        {
+          "assignmentId": "a-202",
+          "agency": "riverbendfire.example",
+          "id": "resource-184",
+          "callsign": "E41",
+          "kind": { "local": "ENG", "common": "StructureFireEngineType1" },
+          "status": { "local": "10-76", "primary": "NotAvailable", "secondary": ["EnRoute"] },
+          "active": true,
+          "dispatchedAt": "2026-12-03T18:05:00Z",
+          "statusAt": "2026-12-03T18:06:15Z"
+        }
+      ],
+      "quality": {
+        "units": { "capture": "complete", "disclosure": "full" },
+        "notes": { "capture": "complete", "disclosure": "full" }
+      }
+    }
+  ]
+}

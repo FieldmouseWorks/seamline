@@ -300,18 +300,20 @@ impl BoardState {
             feed.last_reported_status = FeedStatus::Live;
         }
 
-        let units_summary = format_units_summary(&projected);
-        let new_entry = TimelineEntry {
-            at: projected.last_update.clone(),
-            received_at: now_rfc3339,
-            status: projected.status_label.clone(),
-            units_summary,
-            note_count: projected.notes.len(),
-        };
-
         let key = (source_id.to_owned(), tracking_id.clone());
         match inner.incidents.get_mut(&key) {
             Some(existing) => {
+                // Never regress a previously Active (worked) call back into Holding
+                // if a later open snapshot arrives with no active units.
+                if existing.incident.bucket == QueueBucket::Active
+                    && projected.bucket == QueueBucket::Holding
+                {
+                    projected.bucket = QueueBucket::Active;
+                    if projected.status_label == "Holding" {
+                        projected.status_label = "Active (Unassigned)".to_owned();
+                    }
+                }
+
                 // Keep earliest opened_at so the live active timer never jumps forward on updates.
                 if let (Some(old_ms), Some(new_ms)) =
                     (existing.incident.opened_at_ms, projected.opened_at_ms)
@@ -323,6 +325,16 @@ impl BoardState {
                     projected.opened_at_ms = existing.incident.opened_at_ms;
                     projected.opened_at = existing.incident.opened_at.clone();
                 }
+
+                // Build timeline entry AFTER final bucket/status classification so
+                // history stays consistent with the displayed state.
+                let new_entry = TimelineEntry {
+                    at: projected.last_update.clone(),
+                    received_at: now_rfc3339,
+                    status: projected.status_label.clone(),
+                    units_summary: format_units_summary(&projected),
+                    note_count: projected.notes.len(),
+                };
 
                 let changed = existing.history.last().is_none_or(|prev| {
                     prev.status != new_entry.status
@@ -342,6 +354,13 @@ impl BoardState {
                 existing.last_received_ms = now_ms;
             }
             None => {
+                let new_entry = TimelineEntry {
+                    at: projected.last_update.clone(),
+                    received_at: now_rfc3339,
+                    status: projected.status_label.clone(),
+                    units_summary: format_units_summary(&projected),
+                    note_count: projected.notes.len(),
+                };
                 inner.incidents.insert(
                     key,
                     StoredIncident {
@@ -495,4 +514,92 @@ fn format_units_summary(inc: &BoardIncident) -> String {
 fn to_unix_ms(dt: OffsetDateTime) -> i64 {
     let nanos = dt.unix_timestamp_nanos();
     i64::try_from(nanos / 1_000_000).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extract::QueueBucket;
+    use seamline_convey::MtlsConfig;
+    use std::path::PathBuf;
+
+    fn dummy_source(id: &str) -> SourceFeedConfig {
+        let mtls = MtlsConfig {
+            ca_cert_pem: PathBuf::from("ca.pem"),
+            cert_pem: PathBuf::from("client.pem"),
+            key_pem: PathBuf::from("client.key"),
+        };
+        SourceFeedConfig::new(id, "Harlow Test", "wss://localhost:1/ws", mtls)
+    }
+
+    #[tokio::test]
+    async fn previously_active_call_never_regresses_to_holding() {
+        let state = BoardState::new(&[dummy_source("harlow")], 30);
+
+        let active_eido = serde_json::json!({
+            "$id": "urn:emergency:uid:incidentid:t1:cad.harlow.example",
+            "eidoVersion": "1.0",
+            "lastUpdateTimeStamp": "2026-12-03T17:50:00Z",
+            "issuingElementIdentification": "cad.harlow.example",
+            "updatedByAgencyReference": { "$ref": "harlow.example" },
+            "agencyComponent": [{
+                "$id": "harlow.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:50:00Z",
+                "updatedByAgencyReference": { "$ref": "harlow.example" },
+                "agencyRoleDescriptionRegistryText": ["Dispatched"],
+                "agencyType": ["psap"]
+            }],
+            "incidentComponent": {
+                "$id": "urn:emergency:uid:eidodatacomponent:t1inc:harlow.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:50:00Z",
+                "updatedByAgencyReference": { "$ref": "harlow.example" },
+                "internalIncidentId": "26-0009",
+                "incidentTypeCommonRegistryText": "FSTRU",
+                "incidentStatusCommonRegistryText": ["Active", "ResourcesAssigned"]
+            }
+        });
+        let unassigned_open_eido = serde_json::json!({
+            "$id": "urn:emergency:uid:incidentid:t1:cad.harlow.example",
+            "eidoVersion": "1.0",
+            "lastUpdateTimeStamp": "2026-12-03T17:55:00Z",
+            "issuingElementIdentification": "cad.harlow.example",
+            "updatedByAgencyReference": { "$ref": "harlow.example" },
+            "agencyComponent": [{
+                "$id": "harlow.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:50:00Z",
+                "updatedByAgencyReference": { "$ref": "harlow.example" },
+                "agencyRoleDescriptionRegistryText": ["Dispatched"],
+                "agencyType": ["psap"]
+            }],
+            "incidentComponent": {
+                "$id": "urn:emergency:uid:eidodatacomponent:t1inc:harlow.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:55:00Z",
+                "updatedByAgencyReference": { "$ref": "harlow.example" },
+                "internalIncidentId": "26-0009",
+                "incidentTypeCommonRegistryText": "FSTRU",
+                "incidentStatusCommonRegistryText": ["Active"]
+            }
+        });
+
+        state
+            .ingest_eido("harlow", active_eido)
+            .await
+            .expect("ingest active");
+        state
+            .ingest_eido("harlow", unassigned_open_eido)
+            .await
+            .expect("ingest open unassigned");
+
+        let snap = state.snapshot().await;
+        assert_eq!(snap.incidents.len(), 1);
+        assert_eq!(snap.incidents[0].incident.bucket, QueueBucket::Active);
+        assert_eq!(
+            snap.incidents[0].incident.status_label,
+            "Active (Unassigned)"
+        );
+        assert_eq!(
+            snap.incidents[0].history.last().map(|h| h.status.as_str()),
+            Some("Active (Unassigned)")
+        );
+    }
 }

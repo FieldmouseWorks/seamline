@@ -1,0 +1,39 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "smtp-bridge.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "volunteer-paging",
+  "generation": "9a1c028d-853b-4c6f-a0aa-73b1a82e0011",
+  "sequence": 14,
+  "publishedAt": "2026-12-03T18:25:00Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2"
+  },
+  "source": {
+    "mode": "observations",
+    "closures": "unavailable",
+    "coverage": "partial",
+    "verifiedAt": null,
+    "lastObservationAt": "2026-12-03T18:24:51Z"
+  },
+  "incidents": [
+    {
+      "id": "obs-20261203-0014",
+      "revision": 1,
+      "openedAt": "2026-12-03T18:24:51Z",
+      "updatedAt": "2026-12-03T18:24:51Z",
+      "type": { "local": "BRUSH FIRE", "common": "FBRUSH" },
+      "status": { "local": "DISPATCHED", "queue": "working" },
+      "disciplines": ["fire"],
+      "location": {
+        "text": "NB Highway 9 Milepost 14",
+        "detail": "East embankment brush fire"
+      },
+      "quality": {
+        "units": { "capture": "unknown", "disclosure": "full" },
+        "notes": { "capture": "partial", "disclosure": "full", "reasons": ["initial_entry_only"] }
+      }
+    }
+  ]
+}

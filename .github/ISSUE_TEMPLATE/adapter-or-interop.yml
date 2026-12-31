@@ -1,13 +1,13 @@
 name: CAD Adapter / Interop Report
-description: Propose a new CAD source adapter or report results testing Seamline against another EIDO / STA-024 system
+description: Propose a new CAD source adapter or report results testing Seamline against another SIX / EIDO / STA-024 system
 title: "[interop]: "
 labels: ["interop"]
 body:
   - type: markdown
     attributes:
       value: |
-        Report results from running `seamline check` or `seamline convey` against another EIDO/STA-024
-        implementation, or propose a new source adapter crate.
+        Report results from testing `SIX` v0.1 feeds (`conformance/`) or running `seamline check` / `seamline convey`
+        against another EIDO/STA-024 implementation, or propose a new source adapter crate.
         **Reminder:** use synthetic test incidents and `.example` domains only — never attach real CAD exports or CJI.
   - type: input
     id: system

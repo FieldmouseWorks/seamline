@@ -1,0 +1,21 @@
+{
+  "version": "0.1",
+  "kind": "incident_detail",
+  "publisher": "cad.harlowcounty911.example",
+  "feed": "invalid-test",
+  "id": "inc-bad-safety",
+  "revision": 2,
+  "detailRevision": 1,
+  "publishedAt": "2026-12-03T18:00:00Z",
+  "quality": {},
+  "timeline": [],
+  "safety": {
+    "reports": [
+      {
+        "id": "report-unsafe-positive",
+        "sceneStatus": "reported_secure",
+        "assertedAt": "2026-12-03T17:59:00Z"
+      }
+    ]
+  }
+}

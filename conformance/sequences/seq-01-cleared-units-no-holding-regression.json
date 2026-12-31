@@ -1,0 +1,200 @@
+{
+  "id": "seq-01-cleared-units-no-holding-regression",
+  "description": "Holding call with known jurisdiction matches Home Agency; assigning home unit matches Home Units; clearing home unit while incident stays open stops matching Home Units and NEVER regresses to holding — even if publisher erroneously emits holding (and identical equal-revision heartbeat after local correction raises zero protocol errors).",
+  "homeAgency": "riverbendfire.example",
+  "evalNow": "2026-12-03T18:10:00Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-01",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:00:05Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "primaryUnitStatus": "nena:sta021.1b:3.9",
+          "secondaryUnitStatus": "nena:sta021.1b:3.10",
+          "resourceType": "nena:sta021.1b:3.11"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:00:04Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-01",
+            "number": "26-0005",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:00:00Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "holding" },
+            "disciplines": ["fire"],
+            "servingAgencies": [{ "agency": "riverbendfire.example", "discipline": "fire" }],
+            "location": { "text": "418 N Granary St, Riverbend, KS" },
+            "units": [],
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-01",
+        "sequence": 2,
+        "publishedAt": "2026-12-03T18:01:05Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "primaryUnitStatus": "nena:sta021.1b:3.9",
+          "secondaryUnitStatus": "nena:sta021.1b:3.10",
+          "resourceType": "nena:sta021.1b:3.11"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:01:04Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-01",
+            "number": "26-0005",
+            "revision": 2,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:01:00Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "working" },
+            "disciplines": ["fire"],
+            "servingAgencies": [{ "agency": "riverbendfire.example", "discipline": "fire" }],
+            "location": { "text": "418 N Granary St, Riverbend, KS" },
+            "units": [
+              {
+                "assignmentId": "a-1",
+                "agency": "riverbendfire.example",
+                "id": "res-e41",
+                "callsign": "E41",
+                "kind": { "local": "Engine", "common": "StructureFireEngineType1" },
+                "status": { "local": "on_scene", "primary": "NotAvailable", "secondary": ["OnScene"] },
+                "active": true,
+                "dispatchedAt": "2026-12-03T18:00:30Z",
+                "statusAt": "2026-12-03T18:01:00Z"
+              }
+            ],
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-01",
+        "sequence": 3,
+        "publishedAt": "2026-12-03T18:09:05Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "primaryUnitStatus": "nena:sta021.1b:3.9",
+          "secondaryUnitStatus": "nena:sta021.1b:3.10",
+          "resourceType": "nena:sta021.1b:3.11"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:09:04Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-01",
+            "number": "26-0005",
+            "revision": 3,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:09:00Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "holding" },
+            "disciplines": ["fire"],
+            "servingAgencies": [{ "agency": "riverbendfire.example", "discipline": "fire" }],
+            "location": { "text": "418 N Granary St, Riverbend, KS" },
+            "units": [
+              {
+                "assignmentId": "a-1",
+                "agency": "riverbendfire.example",
+                "id": "res-e41",
+                "callsign": "E41",
+                "kind": { "local": "Engine", "common": "StructureFireEngineType1" },
+                "status": { "local": "clear", "primary": "Available", "secondary": ["InService", "Cleared"] },
+                "active": false,
+                "dispatchedAt": "2026-12-03T18:00:30Z",
+                "statusAt": "2026-12-03T18:09:00Z"
+              }
+            ],
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-01",
+        "sequence": 4,
+        "publishedAt": "2026-12-03T18:09:15Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3",
+          "primaryUnitStatus": "nena:sta021.1b:3.9",
+          "secondaryUnitStatus": "nena:sta021.1b:3.10",
+          "resourceType": "nena:sta021.1b:3.11"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:09:14Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-01",
+            "number": "26-0005",
+            "revision": 3,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:09:00Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "holding" },
+            "disciplines": ["fire"],
+            "servingAgencies": [{ "agency": "riverbendfire.example", "discipline": "fire" }],
+            "location": { "text": "418 N Granary St, Riverbend, KS" },
+            "units": [
+              {
+                "assignmentId": "a-1",
+                "agency": "riverbendfire.example",
+                "id": "res-e41",
+                "callsign": "E41",
+                "kind": { "local": "Engine", "common": "StructureFireEngineType1" },
+                "status": { "local": "clear", "primary": "Available", "secondary": ["InService", "Cleared"] },
+                "active": false,
+                "dispatchedAt": "2026-12-03T18:00:30Z",
+                "statusAt": "2026-12-03T18:09:00Z"
+              }
+            ],
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "incidentId": "inc-seq-01",
+    "stepQueues": ["holding", "working", "open_unassigned", "open_unassigned"],
+    "stepHomeAgencyMatch": [true, true, true, true],
+    "stepHomeUnitsMatch": [false, true, false, false],
+    "finalQueue": "open_unassigned",
+    "protocolErrors": 0
+  }
+}

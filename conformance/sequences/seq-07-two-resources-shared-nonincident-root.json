@@ -1,0 +1,54 @@
+{
+  "id": "seq-07-two-resources-shared-nonincident-root",
+  "description": "Two fleet resources exported with the same NENA-STA-021 §2.4 non-incident EIDO root (unique string 0) MUST both survive in the resource store keyed by (agency, id).",
+  "homeAgency": "riverbendfire.example",
+  "evalNow": "2026-12-03T18:01:00Z",
+  "steps": [
+    {
+      "action": "resource_feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "resources",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "fleet-mutual-aid",
+        "generation": "gen-seq-07",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:00:00Z",
+        "registries": {
+          "primaryUnitStatus": "nena:sta021.1b:3.9",
+          "secondaryUnitStatus": "nena:sta021.1b:3.10",
+          "resourceType": "nena:sta021.1b:3.11"
+        },
+        "source": { "mode": "roster", "coverage": "complete", "verifiedAt": "2026-12-03T18:00:00Z" },
+        "resources": [
+          {
+            "id": "resource-184",
+            "revision": 1,
+            "agency": "riverbendfire.example",
+            "callsign": "E41",
+            "kind": { "local": "ENG1", "common": "StructureFireEngineType1" },
+            "status": { "local": "AIQ", "primary": "Available", "secondary": ["InService", "Station"] },
+            "statusAt": "2026-12-03T17:58:00Z"
+          },
+          {
+            "id": "resource-212",
+            "revision": 1,
+            "agency": "harlowems.example",
+            "callsign": "M12",
+            "kind": { "local": "MED", "common": "GroundALSAmbulance" },
+            "status": { "local": "AOR", "primary": "Available", "secondary": ["InService"] },
+            "statusAt": "2026-12-03T17:59:00Z"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "resourceCount": 2,
+    "resourceKeys": [
+      "harlowems.example/resource-212",
+      "riverbendfire.example/resource-184"
+    ]
+  }
+}

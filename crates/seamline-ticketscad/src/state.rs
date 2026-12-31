@@ -62,10 +62,16 @@ pub struct ApplyOutcome {
 }
 
 /// Tracks live TicketsCAD incident state across webhook deliveries.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct IncidentStore {
     incidents: BTreeMap<i64, IncidentState>,
     assign_index: BTreeMap<i64, (i64, i64)>,
+    /// Assignments whose `assign.created` delivery is in-flight or awaiting
+    /// sender retry after a transient failure (`assign_id -> (responder_id, seen_at)`).
+    /// Entries stay active across transient failures until `assign.created`
+    /// commits or the replay window expires, preventing dependent status
+    /// retries that arrive first from committing with zero affected tickets.
+    pending_assigns: BTreeMap<i64, (i64, OffsetDateTime)>,
     responders: BTreeMap<i64, Responder>,
     synthetic_action_seq: i64,
 }
@@ -102,6 +108,100 @@ impl IncidentStore {
         let st = self.incidents.entry(ticket_id).or_default();
         st.snapshot_seq = st.snapshot_seq.saturating_add(1);
         st.snapshot_seq
+    }
+
+    /// Marks an `assign.created` delivery as pending so concurrent or early
+    /// dependent status/unassign events return retryable `409 Conflict` instead
+    /// of dropping updates. Retained across transient `assign.created` failures
+    /// until `clear_pending_assign` commits or `ttl_secs` elapses.
+    pub fn mark_pending_assign(&mut self, assign_id: i64, responder_id: i64, now: OffsetDateTime) {
+        self.pending_assigns.insert(assign_id, (responder_id, now));
+    }
+
+    /// Clears a pending `assign.created` marker once committed to `assign_index`.
+    pub fn clear_pending_assign(&mut self, assign_id: i64) {
+        self.pending_assigns.remove(&assign_id);
+    }
+
+    /// Returns `true` if `event` depends on an `assign.created` delivery that is
+    /// in-flight or awaiting retry within `ttl_secs`.
+    pub fn conflicts_with_pending_assign(
+        &mut self,
+        event: &ParsedEvent,
+        now: OffsetDateTime,
+        ttl_secs: i64,
+    ) -> bool {
+        let ttl = time::Duration::seconds(ttl_secs.max(1));
+        self.pending_assigns
+            .retain(|_, (_, seen_at)| (now - *seen_at) <= ttl);
+        match event {
+            ParsedEvent::AssignStatusChanged { assign_id, .. }
+            | ParsedEvent::AssignRemoved { assign_id, .. } => {
+                !self.assign_index.contains_key(assign_id)
+                    && self.pending_assigns.contains_key(assign_id)
+            }
+            ParsedEvent::ResponderStatusChanged { responder_id, .. } => self
+                .pending_assigns
+                .values()
+                .any(|(rid, _)| rid == responder_id),
+            _ => false,
+        }
+    }
+
+    /// Read-only inspection returning `(affected_tickets, needs_responder)` so
+    /// callers can perform async REST fetches before mutating live store state.
+    pub fn plan_event(&self, event: &ParsedEvent) -> (Vec<i64>, Option<i64>) {
+        match event {
+            ParsedEvent::IncidentChanged { ticket_id, .. }
+            | ParsedEvent::NoteAdded { ticket_id, .. } => (vec![*ticket_id], None),
+            ParsedEvent::AssignCreated {
+                ticket_id,
+                responder_id,
+                ..
+            } => {
+                let needs = (!self.responders.contains_key(responder_id)).then_some(*responder_id);
+                (vec![*ticket_id], needs)
+            }
+            ParsedEvent::AssignRemoved {
+                assign_id,
+                ticket_id,
+                ..
+            } => {
+                let tid =
+                    ticket_id.or_else(|| self.assign_index.get(assign_id).map(|(tid, _)| *tid));
+                (tid.into_iter().collect(), None)
+            }
+            ParsedEvent::AssignStatusChanged { assign_id, .. } => {
+                let Some(&(tid, responder_id)) = self.assign_index.get(assign_id) else {
+                    return (Vec::new(), None);
+                };
+                let needs = (!self.responders.contains_key(&responder_id)).then_some(responder_id);
+                (vec![tid], needs)
+            }
+            ParsedEvent::ResponderStatusChanged {
+                responder_id,
+                new_status: Some(_),
+                ..
+            } => {
+                let affected = self
+                    .incidents
+                    .iter()
+                    .filter_map(|(&tid, st)| {
+                        st.assignments
+                            .values()
+                            .any(|a| a.responder_id == *responder_id)
+                            .then_some(tid)
+                    })
+                    .collect();
+                (affected, None)
+            }
+            ParsedEvent::ResponderStatusChanged {
+                new_status: None, ..
+            }
+            | ParsedEvent::TestPing
+            | ParsedEvent::IgnoredLegacy(_)
+            | ParsedEvent::IgnoredOther(_) => (Vec::new(), None),
+        }
     }
 
     /// Applies one parsed webhook event to the store and reports which ticket(s)

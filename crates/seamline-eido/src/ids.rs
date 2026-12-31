@@ -140,16 +140,32 @@ impl Unique {
         }
     }
 
-    /// Keeps the letters and digits of `text`, lower-cased. A local incident
-    /// number such as `F2026-004417` becomes `f2026004417`, so every EIDO for
-    /// that incident carries the same identifiers.
+    /// Injective ASCII-alphanumeric encoding of a local CAD incident number
+    /// into `[a-z0-9]+` so distinct local strings (e.g. `A-123`, `A1-23`,
+    /// `A123`, `a-123`) can **never** collide:
+    ///
+    /// - ASCII digits `0..=9` and lowercase `a..=y` pass through verbatim.
+    /// - Literal `'z'` encodes as `"zz"`.
+    /// - Any other byte `b` (including uppercase `A..=Z` and punctuation like
+    ///   `'-'`) encodes as `"z"` followed by two lowercase hex digits (`0..=9`,
+    ///   `a..=f`). Because `'z'` is not a hex digit, the encoding is prefix-free
+    ///   and strictly injective across all UTF-8 strings (`docs/GAPS.md`, G-06).
     pub fn from_local(text: &str) -> Result<Self, IdError> {
-        let kept: String = text
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .map(|c| c.to_ascii_lowercase())
-            .collect();
-        Self::new(kept).map_err(|_| IdError::Unique(text.to_owned()))
+        if !text.chars().any(|c| c.is_ascii_alphanumeric()) {
+            return Err(IdError::Unique(text.to_owned()));
+        }
+        let mut encoded = String::with_capacity(text.len());
+        for &b in text.as_bytes() {
+            match b {
+                b'0'..=b'9' | b'a'..=b'y' => encoded.push(b as char),
+                b'z' => encoded.push_str("zz"),
+                other => {
+                    use std::fmt::Write as _;
+                    let _ = write!(encoded, "z{other:02x}");
+                }
+            }
+        }
+        Self::new(encoded)
     }
 
     /// This value followed by `suffix`, which must itself be letters and digits.
@@ -290,12 +306,21 @@ mod tests {
         let unique = Unique::from_local("F2026-004417")?;
         assert_eq!(
             incident_tracking_id(&unique, &element),
-            "urn:emergency:uid:incidentid:f2026004417:cad.harlowcounty911.example"
+            "urn:emergency:uid:incidentid:z462026z2d004417:cad.harlowcounty911.example"
         );
         assert_eq!(
             component_id(&unique.with_suffix("loc1")?, &agency),
-            "urn:emergency:uid:eidodatacomponent:f2026004417loc1:harlowcounty911.example"
+            "urn:emergency:uid:eidodatacomponent:z462026z2d004417loc1:harlowcounty911.example"
         );
+
+        // Injective encoding guarantees zero collisions across punctuation/case variants.
+        assert_eq!(Unique::from_local("a123")?.as_str(), "a123");
+        assert_eq!(Unique::from_local("z123")?.as_str(), "zz123");
+        assert_eq!(Unique::from_local("A-123")?.as_str(), "z41z2d123");
+        assert_eq!(Unique::from_local("A1-23")?.as_str(), "z411z2d23");
+        assert_ne!(Unique::from_local("A-123")?, Unique::from_local("A1-23")?);
+        assert_ne!(Unique::from_local("A-123")?, Unique::from_local("a-123")?);
+
         assert_eq!(
             AgentId::new("D07", &agency)?.to_string(),
             "d07@harlowcounty911.example"

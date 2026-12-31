@@ -24,6 +24,10 @@ pub enum PublishError {
     InvalidJson(#[from] serde_json::Error),
     #[error("EIDO is missing a non-empty root `$id` (Incident Tracking Identifier)")]
     MissingIncidentId,
+    #[error(
+        "non-incident resource EIDO is missing a non-empty `emergencyResourceComponent[*].$id`"
+    )]
+    MissingResourceId,
     #[error("EIDO rejected by validator: {0}")]
     ValidationFailed(String),
 }
@@ -36,6 +40,19 @@ pub struct StoredIncident {
     pub raw_bytes: usize,
     pub closed: bool,
     pub closed_at: Option<Instant>,
+}
+
+/// One non-incident resource snapshot (NENA-STA-021 §2.4 unique string `0`),
+/// stored individually per `(issuer, resource_id)` rather than deep-cloning
+/// sibling resources across multi-resource documents (`docs/GAPS.md`, G-36).
+#[derive(Debug, Clone)]
+pub struct StoredResource {
+    pub root_id: String,
+    pub issuer: String,
+    pub resource_id: String,
+    pub resource: Value,
+    pub last_update: Option<String>,
+    pub raw_bytes: usize,
 }
 
 /// Broadcast notification emitted whenever the store accepts an EIDO update.
@@ -59,10 +76,81 @@ fn is_closed_eido(eido: &Value) -> bool {
         })
 }
 
+fn is_non_incident_eido(incident_id: &str) -> bool {
+    let mut parts = incident_id.split(':');
+    matches!(
+        (
+            parts.next().map(str::to_ascii_lowercase).as_deref(),
+            parts.next().map(str::to_ascii_lowercase).as_deref(),
+            parts.next().map(str::to_ascii_lowercase).as_deref(),
+            parts.next().map(str::to_ascii_lowercase).as_deref(),
+            parts.next(),
+        ),
+        (
+            Some("urn"),
+            Some("emergency"),
+            Some("uid"),
+            Some("incidentid"),
+            Some("0")
+        )
+    )
+}
+
+fn extract_non_incident_resources(
+    eido: &Value,
+    root_id: &str,
+    raw_bytes: usize,
+) -> Result<Vec<StoredResource>, PublishError> {
+    let issuer = eido
+        .get("issuingElementIdentification")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(root_id)
+        .to_ascii_lowercase();
+    let last_update = eido
+        .get("lastUpdateTimeStamp")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let resources = eido
+        .get("emergencyResourceComponent")
+        .and_then(Value::as_array)
+        .filter(|a| !a.is_empty())
+        .ok_or(PublishError::MissingResourceId)?;
+
+    let mut extracted = Vec::with_capacity(resources.len());
+    for res in resources {
+        let rid = res
+            .get("$id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or(PublishError::MissingResourceId)?
+            .to_owned();
+        extracted.push(StoredResource {
+            root_id: root_id.to_owned(),
+            issuer: issuer.clone(),
+            resource_id: rid,
+            resource: res.clone(),
+            last_update: last_update.clone(),
+            raw_bytes,
+        });
+    }
+    Ok(extracted)
+}
+
 /// In-memory current-state store for published EIDOs.
+///
+/// Incident EIDOs are keyed by root `$id` (`Incident Tracking Identifier`).
+/// Non-incident resource EIDOs using NENA-STA-021 §2.4's shared unique string
+/// `0` (`urn:emergency:uid:incidentid:0:<element>`) are stored separately keyed
+/// by `(issuingElementIdentification, resource.$id)` and kept off the incident
+/// broadcast channel so fleet updates never leak to incident subscribers
+/// (`docs/GAPS.md`, G-36).
 #[derive(Clone)]
 pub struct IncidentStore {
     inner: Arc<RwLock<BTreeMap<String, StoredIncident>>>,
+    resources: Arc<RwLock<BTreeMap<(String, String), StoredResource>>>,
     tx: broadcast::Sender<StoreUpdate>,
     validator: Option<EidoValidator>,
     closed_grace: Duration,
@@ -79,6 +167,7 @@ impl IncidentStore {
         let (tx, _) = broadcast::channel(512);
         Self {
             inner: Arc::new(RwLock::new(BTreeMap::new())),
+            resources: Arc::new(RwLock::new(BTreeMap::new())),
             tx,
             validator,
             closed_grace: Duration::from_secs(CLOSED_INCIDENT_GRACE_SECS),
@@ -116,6 +205,29 @@ impl IncidentStore {
 
         let closed = is_closed_eido(&eido);
         let now = Instant::now();
+
+        if is_non_incident_eido(&incident_id) {
+            let extracted = extract_non_incident_resources(&eido, &incident_id, bytes.len())?;
+            {
+                let mut rmap = self
+                    .resources
+                    .write()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                for item in extracted {
+                    rmap.insert((item.issuer.clone(), item.resource_id.clone()), item);
+                }
+            }
+            // Deliberately kept off `self.tx` (the incident broadcast bus) so
+            // STA-024 `"new"` incident subscribers never receive non-incident
+            // fleet records without a dedicated resource subscription.
+            return Ok(StoredIncident {
+                incident_id,
+                eido,
+                raw_bytes: bytes.len(),
+                closed: false,
+                closed_at: None,
+            });
+        }
 
         let (stored, notify_new_subscribers) = {
             let mut map = self
@@ -181,5 +293,94 @@ impl IncidentStore {
             .closed_at
             .is_some_and(|at| at.elapsed() <= self.closed_grace);
         within_grace.then_some(inc)
+    }
+
+    /// Returns all stored non-incident resource records (NENA-STA-021 §2.4 unique string `0`),
+    /// stored individually per `(issuingElementIdentification, resource.$id)`.
+    pub fn resources(&self) -> Vec<StoredResource> {
+        let map = self
+            .resources
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.values().cloned().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_incident_resource_eidos_isolate_from_incidents_and_avoid_stale_clones() {
+        let store = IncidentStore::new(None);
+        let mut rx = store.subscribe_updates();
+
+        // Publish multi-resource EIDO [E41, M12], then update E41 alone.
+        let batch = serde_json::json!({
+            "$id": "urn:emergency:uid:incidentid:0:cad.harlowcounty911.example",
+            "eidoVersion": "1.0",
+            "issuingElementIdentification": "cad.harlowcounty911.example",
+            "emergencyResourceComponent": [
+                {
+                    "$id": "urn:emergency:uid:eidodatacomponent:res184:riverbendfire.example",
+                    "emergencyResourceName": "E41",
+                    "primaryUnitStatusRegistryText": "Available"
+                },
+                {
+                    "$id": "urn:emergency:uid:eidodatacomponent:res212:harlowems.example",
+                    "emergencyResourceName": "M12",
+                    "primaryUnitStatusRegistryText": "Available"
+                }
+            ]
+        });
+        let e41_updated = serde_json::json!({
+            "$id": "urn:emergency:uid:incidentid:0:cad.harlowcounty911.example",
+            "eidoVersion": "1.0",
+            "issuingElementIdentification": "cad.harlowcounty911.example",
+            "emergencyResourceComponent": [
+                {
+                    "$id": "urn:emergency:uid:eidodatacomponent:res184:riverbendfire.example",
+                    "emergencyResourceName": "E41",
+                    "primaryUnitStatusRegistryText": "NotAvailable"
+                }
+            ]
+        });
+        let missing_id = serde_json::json!({
+            "$id": "urn:emergency:uid:incidentid:0:cad.harlowcounty911.example",
+            "eidoVersion": "1.0",
+            "issuingElementIdentification": "cad.harlowcounty911.example",
+            "emergencyResourceComponent": [{ "emergencyResourceName": "BAD" }]
+        });
+
+        store
+            .publish_bytes(&serde_json::to_vec(&batch).expect("vec batch"))
+            .expect("publish batch");
+        store
+            .publish_bytes(&serde_json::to_vec(&e41_updated).expect("vec e41"))
+            .expect("publish updated e41");
+        assert!(matches!(
+            store.publish_bytes(&serde_json::to_vec(&missing_id).expect("vec bad")),
+            Err(PublishError::MissingResourceId)
+        ));
+
+        // Incident broadcast channel must NOT receive non-incident fleet updates.
+        assert!(rx.try_recv().is_err());
+        assert!(store.active_incidents().is_empty());
+
+        let resources = store.resources();
+        assert_eq!(resources.len(), 2);
+        let e41 = resources
+            .iter()
+            .find(|r| r.resource["emergencyResourceName"] == "E41")
+            .expect("E41 present");
+        let m12 = resources
+            .iter()
+            .find(|r| r.resource["emergencyResourceName"] == "M12")
+            .expect("M12 present");
+        assert_eq!(
+            e41.resource["primaryUnitStatusRegistryText"],
+            "NotAvailable"
+        );
+        assert_eq!(m12.resource["primaryUnitStatusRegistryText"], "Available");
     }
 }

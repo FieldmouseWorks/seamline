@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://seamline.example/schemas/six/v0.1/incident-detail.schema.json",
+  "title": "Seamline Incident Exchange (SIX) v0.1 Incident Detail",
+  "description": "Response schema for GET /six/v1/feeds/{feed}/incidents/{id}. Dual-licensed MIT OR Apache-2.0.",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "publisher",
+    "feed",
+    "id",
+    "revision",
+    "detailRevision",
+    "publishedAt",
+    "quality",
+    "timeline"
+  ],
+  "properties": {
+    "version": { "const": "0.1" },
+    "kind": { "const": "incident_detail" },
+    "publisher": { "$ref": "common.schema.json#/$defs/domainId" },
+    "feed": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "id": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "detailRevision": { "type": "integer", "minimum": 1 },
+    "publishedAt": { "$ref": "common.schema.json#/$defs/rfc3339" },
+    "quality": { "$ref": "common.schema.json#/$defs/qualityMap" },
+    "timeline": {
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/timelineEvent" }
+    },
+    "safety": {
+      "type": "object",
+      "required": ["reports"],
+      "properties": {
+        "reports": {
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/safetyReport" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "criticalExtensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ext:[a-z0-9._-]+:[a-z0-9._-]+$"
+      },
+      "uniqueItems": true
+    }
+  },
+  "patternProperties": {
+    "^ext:[a-z0-9._-]+:[a-z0-9._-]+$": {}
+  },
+  "additionalProperties": false
+}

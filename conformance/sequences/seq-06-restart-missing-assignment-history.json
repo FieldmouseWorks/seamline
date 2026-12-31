@@ -1,0 +1,53 @@
+{
+  "id": "seq-06-restart-missing-assignment-history",
+  "description": "After an adapter restart where assignment history is unavailable, units.capture MUST be unknown, queue MUST be unknown (never holding), and an empty units array MUST NOT assert zero assigned units.",
+  "homeAgency": "riverbendfire.example",
+  "evalNow": "2026-12-03T19:00:00Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "ticketscad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-06-after-restart",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:59:55Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": {
+          "mode": "roster",
+          "closures": "explicit",
+          "coverage": "partial",
+          "verifiedAt": "2026-12-03T18:59:54Z"
+        },
+        "incidents": [
+          {
+            "id": "inc-seq-06",
+            "number": "26-0099",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:30:00Z",
+            "updatedAt": "2026-12-03T18:59:50Z",
+            "type": { "local": "Structure Fire", "common": "FSTRU" },
+            "status": { "local": "Open", "common": ["Active"], "queue": "unknown" },
+            "location": { "text": "902 S Mill St, Riverbend, KS" },
+            "units": [],
+            "quality": {
+              "units": { "capture": "unknown", "disclosure": "full", "reasons": ["observed_since_startup"] },
+              "notes": { "capture": "partial", "disclosure": "full", "reasons": ["observed_since_startup"] }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "incidentId": "inc-seq-06",
+    "finalQueue": "unknown",
+    "unitsProvenEmpty": false
+  }
+}

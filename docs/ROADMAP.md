@@ -2,8 +2,10 @@
 
 **Status: M0 foundation, M1 live TicketsCAD v4 integration, M2 NENA-STA-024
 mTLS transport, and M3 view-only multi-agency board built and verified on
-2026-12-03; published as an open civic reference implementation under
-`FieldmouseWorks/seamline`.**
+2026-12-03; `SIX` v0.1 open inter-CAD protocol specification, Draft 2020-12
+schemas, adversarial conformance suite, and six correctness fixes landed on
+2026-12-31 (`73/73` workspace tests passing, 0 Clippy/rustdoc warnings);
+published under `FieldmouseWorks/seamline`.**
 This page owns direction, milestones and decisions; [ARCHITECTURE.md](ARCHITECTURE.md)
 owns crate boundaries and contracts; [GAPS.md](GAPS.md) owns the standards
 gaps and the choice made in each.
@@ -20,11 +22,17 @@ they go in practice and to write down exactly where they stop.
 
 What it produces, in order of importance:
 
-1. a checker anyone can run against an EIDO (human or JSON output for CI/RFPs),
-   with the evidence for each rule;
-2. a way for an agency to state what its own codes mean, as a plain file;
-3. the list of gaps in the standards, each with a choice and its reason;
-4. a view-only shared incident board, as the demonstration that it works.
+1. a minimal, free-to-adopt (`MIT OR Apache-2.0`) HTTP/JSON inter-CAD protocol
+   (**Seamline Incident Exchange**, `SIX` v0.1) with Draft 2020-12 schemas and
+   an adversarial conformance suite, cleanly compiling to NENA EIDO when needed;
+2. an independent EIDO checker anyone can run via `seamline check` (human or
+   JSON output for CI/RFPs), with the evidence for each rule — alongside the
+   offline `SIX` v0.1 Draft 2020-12 schema and adversarial fixture runner
+   (`cargo test -p seamline-check --test six_conformance`; standalone CLI
+   `SIX` feed checking planned);
+3. a way for an agency to state what its own codes mean, as a plain file;
+4. the list of gaps in the standards, each with a choice and its reason;
+5. a view-only shared incident board, as the demonstration that it works.
 
 Non-goals: replacing a CAD, handling 911 calls, carrying real incident data or
 criminal justice information, CAD to mobile or operational CAD to records (no
@@ -33,12 +41,18 @@ reporting), certification claims, and redistributing NENA's material.
 
 ## Shape
 
-A **source** is whatever a CAD offers: an export, an interface, a webhook. An
-**adapter** reads it and, using that agency's **mapping file**, writes
-**EIDO**. The **checker** judges any EIDO, whoever built it. **Transport**
-moves EIDOs between systems the way the conveyance standard describes. The
-**board** subscribes and shows incidents from several sources in one format.
-Only EIDO crosses between systems.
+A **source** is whatever a CAD offers: a webhook + REST interface (shipped for
+TicketsCAD v4), synthetic scenarios (`seamline-sim`), or (planned) an existing
+export (CSV/XML/SMTP/JSON). An **adapter** reads it and, using that agency's
+**mapping file**, emits **EIDO** for NG9-1-1 gateways today and (planned)
+**Seamline Incident Exchange (`SIX` v0.1)** for lightweight HTTP/file feeds
+(currently delivered as `spec/`, Draft 2020-12 schemas, and offline
+`conformance/` runners). The **checker** judges any EIDO independently via
+`seamline check` and verifies the `SIX` v0.1 conformance suite. **Transport**
+moves feeds over mutual-TLS `NENA-STA-024` WebSockets today (and standard HTTPS
+for `SIX` v0.1 once the runtime crate lands). The **board** subscribes and shows
+incidents from several sources in one normalized format. Only documented open
+wire formats (`SIX` v0.1 and NENA EIDO) cross between systems.
 
 ## Rules that hold
 
@@ -46,10 +60,15 @@ These are true of the code today. A change that breaks one is a change of
 direction and goes in Decisions first.
 
 1. Invented data only. Fictional agencies, on the reserved `.example` domain.
-2. EIDO is the only format between systems.
+2. Only documented open wire formats cross between systems: **Seamline Incident
+   Exchange (`SIX` v0.1)** ([spec/](../spec/README.md)) for lightweight
+   HTTP/file feeds, and **NENA EIDO (`NENA-STA-021.1b`) / STA-024** for NG9-1-1
+   gateways, connected by an explicit conditional compiler contract.
 3. Local codes travel beside their common values. Nothing local is lost.
-4. A local code the mapping does not cover stops the conversion and is named.
-   Nothing is guessed.
+4. An unmapped local code blocks that assertion of equivalence (and blocks
+   strict EIDO export when a required common value is missing) and is named
+   explicitly. In `SIX` feeds it flags the incident as unmapped rather than
+   hiding an active emergency from a neighbor. Nothing is guessed.
 5. A common value is checked against its code list whenever it is read or
    built.
 6. The checker does not use the code that builds EIDOs.
@@ -200,6 +219,33 @@ direction and goes in Decisions first.
   future hardening); tested against Seamline STA-024 notifiers with synthetic
   agencies rather than live agency CAD feeds.
 
+**SIX v0.1: free-to-adopt open inter-CAD protocol & adversarial conformance suite** (2026-12-31).
+
+- Added `spec/` (`core.md`, `http.md`, `profiles/us-nena.md`,
+  `extensions/fleet.md`, `extensions/procurement.md`, and 5 offline JSON Schema
+  Draft 2020-12 files under `MIT OR Apache-2.0`), `conformance/` (10 valid, 11
+  invalid including a registry-layer negative fixture, and 9 multi-step
+  adversarial sequences), primary Rust conformance test suite
+  (`crates/seamline-check/tests/six_conformance.rs`), and minimal stdlib Python
+  parity smoke script (`scripts/check-six-conformance.py`).
+- Fixed six existing workspace issues surfaced during protocol design and
+  cross-model review: Holding-queue regression on cleared-while-open calls
+  (`seamline-board`), transactional TicketsCAD webhook staging + TTL-bounded
+  `pending_assigns` dependency fencing (`seamline-ticketscad`), prefix-free
+  injective `Unique::from_local` encoding (`seamline-eido`), isolated
+  `StoredResource` handling for STA-021 §2.4 `0`-root fleet EIDOs
+  (`seamline-convey`), disposition primacy (`seamline-map`), and over-specific
+  mappings + gap corrections (`G-06`, `G-22`, `G-28`, `G-36`, `G-41`, `G-45`).
+- Evidence: `cargo test --locked --workspace` passes **73/73** tests (including
+  all 6 Rust `six_conformance` tests with Draft 2020-12 + RFC 3339 format
+  assertions and overlapping/dependent webhook concurrency tests);
+  `python3 scripts/check-six-conformance.py` passes 10 valid / 11 invalid
+  rejected / 9 sequences; `seamline demo` passes 35/35 planted defects for both
+  `fire` and `overpass`; zero Clippy or rustdoc warnings (`-D warnings`).
+- Limits: no `seamline-core` Rust runtime crate (HTTP server/client/compiler)
+  or Resgrid Core live integration has been built yet; `SIX` v0.1 is currently
+  specification + schemas + conformance tests only.
+
 ## Milestones
 
 Each milestone has one outcome, an exit test that is a command with an
@@ -218,8 +264,8 @@ EIDOs (`out/fire/4-ons.eido.json`, `out/overpass/5-ons.eido.json`), and the
 gap list, and corrected what a dispatcher would not accept.
 *Exit test:* `cargo run -p seamline-cli -- demo --scenario fire --out out/fire`
 and `--scenario overpass --out out/overpass` exit 0 and print `35 of 35
-planted defects reported by the expected check`; `cargo test --workspace`
-passes all 47 tests; `scripts/validate-pidf-xsd.sh out/*/*.eido.json` reports
+planted defects reported by the expected check`; `cargo test --locked --workspace`
+passes all workspace tests; `scripts/validate-pidf-xsd.sh out/*/*.eido.json` reports
 0 failures.
 *Dispatcher questions:* are the unit status and incident status mappings in
 [Harlow County 911](../fixtures/mappings/harlow-county-911.toml) how you
@@ -324,8 +370,9 @@ push write commands.
 
 ### Later, unordered
 
-Requests for service between centers. NERIS export. Calls, persons and
-vehicles. A commercial CAD as a source.
+`SIX` v0.1 Rust runtime crate & EIDO compiler (`seamline-core`) + CSV/XML/SMTP
+sidecar / Resgrid Core live proof. Requests for service between centers. NERIS
+export. Calls, persons and vehicles. A commercial CAD as a source.
 
 ## Proof gate
 
@@ -365,12 +412,12 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Keep Seamline's current profile incident-scoped and record off-incident fleet unit readiness separately rather than conflating fleet status with incident lifecycle | [GAPS.md](GAPS.md), G-36 |
 | 2026-12-03 | Target `NENA-STA-024.1.1-2025` (`emergency-ent1.1` / `1.0` WebSocket subscribe/notify + `/IncidentData/v1` REST retrieval) over real mutual TLS with local replaceable PEM CA/certs; refuse `qualFilter` (`m4`/`expr`) with `406` and push write commands with `501` | [GAPS.md](GAPS.md), G-37–G-42 |
 | 2026-12-03 | Separate Holding vs. Active queue bands on the M3 board, default to NENA common plain-English labels (with optional local-code reveal), flag feeds stale after 30s missed pulse while preserving last-known calls, never auto-merge across CAD IDs, and signal incomplete narratives over STA-024 via `[INCOMPLETE NARRATIVE]` advisory notes | [GAPS.md](GAPS.md), G-43–G-44 |
+| 2026-12-03 | Dual-license repository and independently authored artifacts under `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
+| 2026-12-31 | Publish **Seamline Incident Exchange (`SIX` v0.1)** (`MIT OR Apache-2.0`) under `spec/` and `conformance/`: a minimal, read-only, epistemically honest JSON/HTTPS protocol (atomic roster + detail timeline + fleet readiness + two-axis `capture × disclosure` quality + attributed/expiring scene-security reports + 3-tier agency model) with a deterministic conditional compiler to NENA EIDO 1.0 / STA-024 and dual Rust + Python conformance runners (updating Rules 2 & 4) | [spec/README.md](../spec/README.md), [conformance/README.md](../conformance/README.md) |
 
 ## Open, and the owner's to decide
 
-- **Name.** "Seamline" is a working name.
-- **License.** Dual-licensed under `MIT OR Apache-2.0` (published alongside
-  `LICENSE-MIT` and `LICENSE-APACHE` at `FieldmouseWorks/seamline`).
+- **Name.** "Seamline" (and `SIX`) are working names.
 - **Outside contact.** Asking NENA what license its schema carries (G-01),
   and whether to show this to the author of the independent test
   specification or to anyone else who knows the standard. Gate item 6 depends

@@ -1,0 +1,51 @@
+{
+  "id": "seq-08-unmapped-code-preserves-incident",
+  "description": "An unmapped local incident type code MUST preserve the incident visibly with type.common == null and type.unmapped == true while flagging strict EIDO export as blocked.",
+  "homeAgency": "riverbendfire.example",
+  "evalNow": "2026-12-03T18:30:00Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-08",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:29:55Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:29:54Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-08",
+            "number": "26-0811",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:29:00Z",
+            "updatedAt": "2026-12-03T18:29:00Z",
+            "type": {
+              "local": "HAZ-NEW-99",
+              "text": "UNCLASSIFIED CHEMICAL ODOR",
+              "common": null,
+              "unmapped": true
+            },
+            "status": { "local": "PND", "common": ["Active"], "queue": "holding" },
+            "priority": { "local": "P1", "common": 10 },
+            "location": { "placeName": "Harlow Rail Yard" },
+            "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "incidentId": "inc-seq-08",
+    "visible": true,
+    "unmappedTypeFlagged": true,
+    "eidoExportBlocked": true
+  }
+}

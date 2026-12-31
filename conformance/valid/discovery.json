@@ -1,0 +1,42 @@
+{
+  "versions": ["0.1"],
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "roles": ["roster_publisher", "eido_gateway"],
+  "capabilities": {
+    "detail": true,
+    "longPoll": true,
+    "maxWaitSeconds": 30,
+    "gzip": true,
+    "eidoExport": true,
+    "fleetFeeds": true,
+    "exchangePut": false
+  },
+  "limits": {
+    "maxCompressedBytes": 1048576,
+    "maxDecompressedBytes": 10485760,
+    "recommendedPollSeconds": 5
+  },
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3",
+    "disposition": "nena:sta021.1b:3.5",
+    "primaryUnitStatus": "nena:sta021.1b:3.9",
+    "secondaryUnitStatus": "nena:sta021.1b:3.10",
+    "resourceType": "nena:sta021.1b:3.11"
+  },
+  "feeds": [
+    {
+      "id": "pinecrest-fire",
+      "kind": "incidents",
+      "mode": "roster",
+      "href": "/six/v1/feeds/pinecrest-fire"
+    },
+    {
+      "id": "fleet-mutual-aid",
+      "kind": "resources",
+      "mode": "roster",
+      "href": "/six/v1/feeds/fleet-mutual-aid"
+    }
+  ]
+}

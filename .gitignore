@@ -5,3 +5,5 @@
 # Authoritative IETF/IANA/OGC PIDF-LO XSDs fetched by scripts/validate-pidf-xsd.sh.
 /vendor-ietf
 /out
+__pycache__/
+*.py[cod]

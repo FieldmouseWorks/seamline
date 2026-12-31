@@ -1,0 +1,553 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://seamline.example/schemas/six/v0.1/common.schema.json",
+  "title": "Seamline Incident Exchange (SIX) v0.1 Common Definitions",
+  "description": "Shared JSON Schema Draft 2020-12 definitions for SIX v0.1. Dual-licensed MIT OR Apache-2.0. Validators MUST enable format assertions (RFC 3339 date-time).",
+  "$defs": {
+    "domainId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rfc3339": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nullableRfc3339": {
+      "anyOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/rfc3339" }
+      ]
+    },
+    "discipline": {
+      "type": "string",
+      "enum": ["police", "fire", "ems", "crisis", "rescue", "other", "unknown"]
+    },
+    "disciplines": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/discipline" },
+      "minItems": 1,
+      "uniqueItems": true,
+      "if": {
+        "contains": { "const": "unknown" }
+      },
+      "then": {
+        "maxItems": 1
+      }
+    },
+    "externalId": {
+      "type": "object",
+      "required": ["system", "value"],
+      "properties": {
+        "system": { "$ref": "#/$defs/nonEmptyString" },
+        "value": { "$ref": "#/$defs/nonEmptyString" }
+      },
+      "additionalProperties": false
+    },
+    "agencyEntry": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/domainId" },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "externalIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/externalId" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "registries": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+      },
+      "additionalProperties": { "$ref": "#/$defs/nonEmptyString" }
+    },
+    "sourceInfo": {
+      "type": "object",
+      "required": ["mode", "coverage", "verifiedAt"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["roster", "observations"]
+        },
+        "closures": {
+          "type": "string",
+          "enum": ["explicit", "inferred", "unavailable"]
+        },
+        "coverage": {
+          "type": "string",
+          "enum": ["complete", "partial", "unknown"]
+        },
+        "verifiedAt": { "$ref": "#/$defs/nullableRfc3339" },
+        "lastObservationAt": { "$ref": "#/$defs/nullableRfc3339" }
+      },
+      "additionalProperties": false
+    },
+    "qualityAxis": {
+      "type": "object",
+      "required": ["capture", "disclosure"],
+      "properties": {
+        "capture": {
+          "type": "string",
+          "enum": ["complete", "partial", "unknown"]
+        },
+        "disclosure": {
+          "type": "string",
+          "enum": ["full", "filtered", "withheld", "unknown"]
+        },
+        "reasons": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyString" },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "qualityMap": {
+      "type": "object",
+      "properties": {
+        "units": { "$ref": "#/$defs/qualityAxis" },
+        "notes": { "$ref": "#/$defs/qualityAxis" },
+        "unitHistory": { "$ref": "#/$defs/qualityAxis" },
+        "location": { "$ref": "#/$defs/qualityAxis" },
+        "safety": { "$ref": "#/$defs/qualityAxis" },
+        "resources": { "$ref": "#/$defs/qualityAxis" }
+      },
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["origin", "transformation", "verification"],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "enum": [
+            "dispatcher",
+            "field_unit",
+            "caller",
+            "sensor",
+            "alarm",
+            "aerial_asset",
+            "external_system",
+            "unknown"
+          ]
+        },
+        "transformation": {
+          "type": "string",
+          "enum": [
+            "none",
+            "human_summary",
+            "machine_transcription",
+            "machine_translation",
+            "machine_summary",
+            "normalized"
+          ]
+        },
+        "verification": {
+          "type": "string",
+          "enum": ["human_verified", "unreviewed", "disputed", "unknown"]
+        },
+        "observedAt": { "$ref": "#/$defs/nullableRfc3339" }
+      },
+      "additionalProperties": false
+    },
+    "incidentType": {
+      "type": "object",
+      "required": ["local"],
+      "properties": {
+        "local": { "$ref": "#/$defs/nonEmptyString" },
+        "text": { "type": "string" },
+        "common": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/nonEmptyString" }
+          ]
+        },
+        "unmapped": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "unmapped": { "const": true } },
+            "required": ["unmapped"]
+          },
+          "then": {
+            "properties": { "common": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "common": { "type": "null" } },
+            "required": ["common"]
+          },
+          "then": {
+            "required": ["unmapped"],
+            "properties": { "unmapped": { "const": true } }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "queueState": {
+      "type": "string",
+      "enum": [
+        "holding",
+        "scheduled",
+        "working",
+        "open_unassigned",
+        "closed",
+        "cancelled",
+        "unknown"
+      ]
+    },
+    "incidentStatus": {
+      "type": "object",
+      "required": ["local", "queue"],
+      "properties": {
+        "local": { "$ref": "#/$defs/nonEmptyString" },
+        "common": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyString" },
+          "uniqueItems": true
+        },
+        "queue": { "$ref": "#/$defs/queueState" },
+        "unmapped": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "priority": {
+      "type": "object",
+      "properties": {
+        "local": { "$ref": "#/$defs/nonEmptyString" },
+        "common": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      },
+      "anyOf": [
+        { "required": ["local"] },
+        { "required": ["common"] }
+      ],
+      "additionalProperties": false
+    },
+    "servingAgency": {
+      "type": "object",
+      "required": ["agency"],
+      "properties": {
+        "agency": { "$ref": "#/$defs/domainId" },
+        "discipline": { "$ref": "#/$defs/discipline" },
+        "beat": { "$ref": "#/$defs/nonEmptyString" },
+        "dispatchGroup": { "$ref": "#/$defs/nonEmptyString" },
+        "radioChannel": { "$ref": "#/$defs/nonEmptyString" }
+      },
+      "additionalProperties": false
+    },
+    "civicAddress": {
+      "type": "object",
+      "properties": {
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "state": { "type": "string" },
+        "county": { "type": "string" },
+        "city": { "type": "string" },
+        "postalCode": { "type": "string" },
+        "houseNumber": { "type": "string" },
+        "houseNumberSuffix": { "type": "string" },
+        "prefixDirection": { "type": "string" },
+        "street": { "type": "string" },
+        "streetType": { "type": "string" },
+        "postDirection": { "type": "string" },
+        "building": { "type": "string" },
+        "floor": { "type": "string" },
+        "unit": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "geoPoint": {
+      "type": "object",
+      "required": ["lat", "lon"],
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "altitudeM": { "type": "number" },
+        "verticalRef": {
+          "type": "string",
+          "enum": ["wgs84_ellipsoidal", "haae", "agl", "msl"]
+        },
+        "uncertaintyM": { "type": "number", "minimum": 0 },
+        "method": { "$ref": "#/$defs/nonEmptyString" },
+        "observedAt": { "$ref": "#/$defs/nullableRfc3339" }
+      },
+      "additionalProperties": false
+    },
+    "location": {
+      "type": "object",
+      "properties": {
+        "text": { "$ref": "#/$defs/nonEmptyString" },
+        "placeName": { "$ref": "#/$defs/nonEmptyString" },
+        "civic": { "$ref": "#/$defs/civicAddress" },
+        "crossStreets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "detail": { "$ref": "#/$defs/nonEmptyString" },
+        "point": { "$ref": "#/$defs/geoPoint" },
+        "availability": {
+          "type": "string",
+          "enum": ["unknown", "withheld"]
+        }
+      },
+      "anyOf": [
+        { "required": ["text"] },
+        { "required": ["placeName"] },
+        { "required": ["civic"] },
+        { "required": ["point"] },
+        { "required": ["availability"] }
+      ],
+      "additionalProperties": false
+    },
+    "unitKind": {
+      "type": "object",
+      "required": ["local"],
+      "properties": {
+        "local": { "$ref": "#/$defs/nonEmptyString" },
+        "common": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/nonEmptyString" }
+          ]
+        },
+        "unmapped": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "unmapped": { "const": true } },
+            "required": ["unmapped"]
+          },
+          "then": {
+            "properties": { "common": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "common": { "type": "null" } },
+            "required": ["common"]
+          },
+          "then": {
+            "required": ["unmapped"],
+            "properties": { "unmapped": { "const": true } }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "unitStatus": {
+      "type": "object",
+      "required": ["local"],
+      "properties": {
+        "local": { "$ref": "#/$defs/nonEmptyString" },
+        "primary": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/nonEmptyString" }
+          ]
+        },
+        "secondary": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "unmapped": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "unmapped": { "const": true } },
+            "required": ["unmapped"]
+          },
+          "then": {
+            "properties": { "primary": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "primary": { "type": "null" } },
+            "required": ["primary"]
+          },
+          "then": {
+            "required": ["unmapped"],
+            "properties": { "unmapped": { "const": true } }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "unitAssignment": {
+      "type": "object",
+      "required": ["assignmentId", "agency", "id", "callsign", "kind", "status", "active"],
+      "properties": {
+        "assignmentId": { "$ref": "#/$defs/nonEmptyString" },
+        "agency": { "$ref": "#/$defs/domainId" },
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "callsign": { "$ref": "#/$defs/nonEmptyString" },
+        "kind": { "$ref": "#/$defs/unitKind" },
+        "status": { "$ref": "#/$defs/unitStatus" },
+        "active": { "type": "boolean" },
+        "dispatchedAt": { "$ref": "#/$defs/nullableRfc3339" },
+        "statusAt": { "$ref": "#/$defs/nullableRfc3339" }
+      },
+      "additionalProperties": false
+    },
+    "disposition": {
+      "type": "object",
+      "properties": {
+        "local": { "$ref": "#/$defs/nonEmptyString" },
+        "common": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/nonEmptyString" }
+          ]
+        },
+        "agency": { "$ref": "#/$defs/domainId" },
+        "primary": { "type": "boolean" },
+        "unmapped": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "unmapped": { "const": true } },
+            "required": ["unmapped"]
+          },
+          "then": {
+            "properties": { "common": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "common": { "type": "null" } },
+            "required": ["common"]
+          },
+          "then": {
+            "required": ["unmapped"],
+            "properties": { "unmapped": { "const": true } }
+          }
+        }
+      ],
+      "anyOf": [
+        { "required": ["local"] },
+        { "required": ["common"] }
+      ],
+      "additionalProperties": false
+    },
+    "safetyReport": {
+      "type": "object",
+      "required": ["id", "sceneStatus", "assertedAt"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "sceneStatus": {
+          "type": "string",
+          "enum": ["reported_secure", "not_secure", "staging_required", "unknown"]
+        },
+        "reportedByAgency": { "$ref": "#/$defs/domainId" },
+        "source": {
+          "type": "string",
+          "enum": ["dispatcher_confirmed", "on_scene_command", "field_unit", "external_system", "unknown"]
+        },
+        "scope": { "$ref": "#/$defs/nonEmptyString" },
+        "appliesTo": { "$ref": "#/$defs/disciplines" },
+        "stagingLocation": { "$ref": "#/$defs/location" },
+        "note": { "type": "string" },
+        "assertedAt": { "$ref": "#/$defs/rfc3339" },
+        "expiresAt": { "$ref": "#/$defs/rfc3339" },
+        "withdrawnAt": { "$ref": "#/$defs/nullableRfc3339" }
+      },
+      "if": {
+        "properties": {
+          "sceneStatus": { "const": "reported_secure" }
+        },
+        "required": ["sceneStatus"]
+      },
+      "then": {
+        "required": [
+          "id",
+          "sceneStatus",
+          "reportedByAgency",
+          "source",
+          "scope",
+          "appliesTo",
+          "assertedAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "source": {
+            "enum": ["dispatcher_confirmed", "on_scene_command"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "timelineEvent": {
+      "type": "object",
+      "required": ["id", "kind", "at"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "kind": {
+          "type": "string",
+          "enum": ["remark", "unit_status", "incident_status"]
+        },
+        "at": { "$ref": "#/$defs/nullableRfc3339" },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "agency": { "$ref": "#/$defs/domainId" },
+        "author": { "$ref": "#/$defs/nonEmptyString" },
+        "assignmentId": { "$ref": "#/$defs/nonEmptyString" },
+        "unitId": { "$ref": "#/$defs/nonEmptyString" },
+        "callsign": { "$ref": "#/$defs/nonEmptyString" },
+        "status": { "$ref": "#/$defs/unitStatus" },
+        "incidentStatus": { "$ref": "#/$defs/incidentStatus" },
+        "text": { "type": "string" },
+        "completeness": {
+          "type": "string",
+          "enum": ["full", "preview", "missing"]
+        },
+        "system": { "type": "boolean" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      },
+      "additionalProperties": false
+    },
+    "fleetResource": {
+      "type": "object",
+      "required": ["id", "revision", "agency", "callsign", "kind", "status"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "agency": { "$ref": "#/$defs/domainId" },
+        "callsign": { "$ref": "#/$defs/nonEmptyString" },
+        "kind": { "$ref": "#/$defs/unitKind" },
+        "status": { "$ref": "#/$defs/unitStatus" },
+        "statusAt": { "$ref": "#/$defs/nullableRfc3339" },
+        "assignedIncident": {
+          "type": "object",
+          "required": ["publisher", "id"],
+          "properties": {
+            "publisher": { "$ref": "#/$defs/domainId" },
+            "id": { "$ref": "#/$defs/nonEmptyString" },
+            "assignmentId": { "$ref": "#/$defs/nonEmptyString" }
+          },
+          "additionalProperties": false
+        },
+        "point": { "$ref": "#/$defs/geoPoint" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

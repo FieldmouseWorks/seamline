@@ -1,0 +1,40 @@
+{
+  "version": "0.1",
+  "kind": "incident_detail",
+  "publisher": "cad.harlowcounty911.example",
+  "feed": "pinecrest-fire",
+  "id": "inc-conflict-safety-1",
+  "revision": 9,
+  "detailRevision": 4,
+  "publishedAt": "2026-12-03T18:35:00Z",
+  "quality": {
+    "notes": { "capture": "complete", "disclosure": "filtered" },
+    "safety": { "capture": "complete", "disclosure": "full" }
+  },
+  "timeline": [],
+  "safety": {
+    "reports": [
+      {
+        "id": "report-41",
+        "sceneStatus": "reported_secure",
+        "reportedByAgency": "riverbendpd.example",
+        "source": "dispatcher_confirmed",
+        "scope": "Exterior street front",
+        "appliesTo": ["fire", "ems"],
+        "assertedAt": "2026-12-03T18:34:00Z",
+        "expiresAt": "2026-12-03T18:44:00Z"
+      },
+      {
+        "id": "report-42",
+        "sceneStatus": "not_secure",
+        "reportedByAgency": "harlowso.example",
+        "source": "on_scene_command",
+        "scope": "Rear alley and second floor",
+        "appliesTo": ["fire", "ems"],
+        "note": "Unchecked rear apartment; stage two blocks south.",
+        "assertedAt": "2026-12-03T18:34:30Z",
+        "expiresAt": "2026-12-03T18:49:30Z"
+      }
+    ]
+  }
+}

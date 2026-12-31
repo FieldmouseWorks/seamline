@@ -2,14 +2,25 @@
 //! unmodified TicketsCAD v4 (External API v1 + signed webhooks) through
 //! `seamline-ticketscad` -> `seamline-map` -> `seamline-check`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
+
+use axum::extract::Path as AxumPath;
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
 use seamline_check::{Status, rules};
 use seamline_map::{Mapping, to_eido};
+use seamline_ticketscad::client::TicketsCadClient;
 use seamline_ticketscad::model::{ApiEnvelope, Responder, Ticket, WebhookEnvelope};
 use seamline_ticketscad::normalize::{NormalizeConfig, normalize_incident};
+use seamline_ticketscad::server::{EmittedSnapshot, ListenerConfig, router as webhook_router};
 use seamline_ticketscad::state::IncidentStore;
-use seamline_ticketscad::webhook::{parse_webhook_event, verify_signature_v2};
+use seamline_ticketscad::webhook::{parse_webhook_event, sign_v2, verify_signature_v2};
+use serde_json::json;
 use time::OffsetDateTime;
 use time::macros::offset;
+use tokio::sync::Notify;
 
 const MAPPING_TOML: &str = include_str!("../../../fixtures/mappings/ticketscad-demo.toml");
 
@@ -362,5 +373,263 @@ fn detects_truncated_preview_and_ui_missing_note_warnings() -> Result<(), Box<dy
             .is_some_and(|s| s.contains("[INCOMPLETE NARRATIVE]") && s.contains("120-byte"))),
         "expected schema-valid [INCOMPLETE NARRATIVE] advisory note in EIDO: {notes:?}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn overlapping_failed_delivery_preserves_concurrent_state_and_multi_ticket_is_atomic()
+-> Result<(), Box<dyn std::error::Error>> {
+    struct MockCad {
+        ticket1_entered: Notify,
+        release_ticket1: Notify,
+        fail_ticket1: AtomicBool,
+        fail_ticket3: AtomicBool,
+    }
+
+    let mock = Arc::new(MockCad {
+        ticket1_entered: Notify::new(),
+        release_ticket1: Notify::new(),
+        fail_ticket1: AtomicBool::new(true),
+        fail_ticket3: AtomicBool::new(false),
+    });
+
+    let ticket_json = |id: i64, num: &str| {
+        json!({
+            "ok": true,
+            "api_version": "v1",
+            "data": {
+                "id": id,
+                "in_types_id": 3,
+                "street": "418 N Granary St",
+                "city": "Riverbend",
+                "state": "KS",
+                "lat": 38.5012,
+                "lng": -98.2507,
+                "date": "2026-12-03 12:45:19",
+                "problemstart": "2026-12-03 12:45:19",
+                "updated": "2026-12-03 12:45:19",
+                "description": "Synthetic concurrent test incident.",
+                "comments": "",
+                "status": 2,
+                "severity": 2,
+                "_by": 3,
+                "org_id": 1,
+                "incident_number": num,
+                "in_type_name": "Structure Fire"
+            }
+        })
+    };
+
+    let mock_for_inc = Arc::clone(&mock);
+    let cad_app = Router::new()
+        .route(
+            "/api/external/v1/incidents/{id}",
+            get(move |AxumPath(id): AxumPath<i64>| {
+                let mock = Arc::clone(&mock_for_inc);
+                async move {
+                    if id == 1 && mock.fail_ticket1.load(Ordering::SeqCst) {
+                        mock.ticket1_entered.notify_one();
+                        mock.release_ticket1.notified().await;
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({ "ok": false, "error": "transient_failure" })),
+                        );
+                    }
+                    if id == 3 && mock.fail_ticket3.load(Ordering::SeqCst) {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({ "ok": false, "error": "partial_ticket_failure" })),
+                        );
+                    }
+                    let num = format!("26-000{id}");
+                    (StatusCode::OK, Json(ticket_json(id, &num)))
+                }
+            }),
+        )
+        .route(
+            "/api/external/v1/responders/{id}",
+            get(move |AxumPath(id): AxumPath<i64>| async move {
+                (
+                    StatusCode::OK,
+                    Json(json!({
+                        "ok": true,
+                        "data": {
+                            "id": id,
+                            "name": "Engine 41",
+                            "callsign": "E41",
+                            "handle": "E41",
+                            "org_id": 1,
+                            "type_name": "Engine",
+                            "status_name": "Dispatched"
+                        }
+                    })),
+                )
+            }),
+        );
+
+    let cad_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let cad_addr = cad_listener.local_addr()?;
+    tokio::spawn(async move {
+        let _ = axum::serve(cad_listener, cad_app).await;
+    });
+
+    let emitted: Arc<StdMutex<Vec<EmittedSnapshot>>> = Arc::new(StdMutex::new(Vec::new()));
+    let emitted_cb = Arc::clone(&emitted);
+    let secret = "test-concurrent-secret";
+    let mut cfg = ListenerConfig::new("127.0.0.1:0".parse()?, secret);
+    cfg.normalize.source_offset = offset!(-05:00);
+
+    let wh_app = webhook_router(
+        TicketsCadClient::new(format!("http://{cad_addr}"), "tok")?,
+        Mapping::from_toml(MAPPING_TOML)?,
+        cfg,
+        move |snap| {
+            emitted_cb.lock().expect("lock emitted").push(snap);
+        },
+    );
+    let wh_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let wh_addr = wh_listener.local_addr()?;
+    tokio::spawn(async move {
+        let _ = axum::serve(wh_listener, wh_app).await;
+    });
+
+    let http = reqwest::Client::new();
+    let wh_url = format!("http://{wh_addr}/webhook");
+    let send_webhook = |uid: &str, body: String| {
+        let http = http.clone();
+        let wh_url = wh_url.clone();
+        let uid = uid.to_owned();
+        async move {
+            let ts = OffsetDateTime::now_utc().unix_timestamp().to_string();
+            let sig = sign_v2(&ts, body.as_bytes(), secret);
+            http.post(&wh_url)
+                .header("x-webhook-signature-v2", sig)
+                .header("x-webhook-timestamp", ts)
+                .header("x-webhook-delivery", uid)
+                .header("content-type", "application/json")
+                .body(body)
+                .send()
+                .await
+                .expect("send webhook")
+        }
+    };
+
+    // 1. Start delivery A for ticket #1 (blocks inside mock REST, then fails with 500).
+    let d1_body = r#"{"event_type":"incident.note_added","timestamp":"2026-12-03T17:45:19Z","data":{"target_id":10,"actor_name":"admin","ticket_id":1,"details":{"ticket_id":1,"note_preview":"Ticket 1 note"}}}"#.to_owned();
+    let d1_task = tokio::spawn(send_webhook("deliv-t1", d1_body.clone()));
+    mock.ticket1_entered.notified().await;
+
+    // 2. While delivery A is in-flight, delivery B succeeds for ticket #2 (assigns responder #5).
+    let d2_body = r#"{"event_type":"assign.created","timestamp":"2026-12-03T17:45:20Z","data":{"target_id":11,"actor_name":"admin","ticket_id":2,"details":{"ticket_id":2,"responder_id":5}}}"#.to_owned();
+    let d2_resp = send_webhook("deliv-t2-assign", d2_body).await;
+    assert_eq!(d2_resp.status(), StatusCode::OK);
+
+    // 3. Release delivery A so it fails with 500.
+    mock.release_ticket1.notify_one();
+    let d1_resp = d1_task.await?;
+    assert_eq!(d1_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    // 4. Verify delivery B's assignment on ticket #2 survived delivery A's failure!
+    let d2_status = r#"{"event_type":"responder.status_changed","timestamp":"2026-12-03T17:45:21Z","data":{"target_type":"responder","target_id":11,"actor_name":"admin","details":{"assign_id":11,"new_status":"on_scene"}}}"#.to_owned();
+    let d2_status_resp = send_webhook("deliv-t2-ons", d2_status).await;
+    assert_eq!(d2_status_resp.status(), StatusCode::OK);
+    {
+        let snaps = emitted.lock().expect("lock");
+        let last = snaps.last().expect("t2 status snapshot");
+        assert_eq!(last.ticket_id, 2);
+        assert_eq!(last.sequence, 2);
+        assert_eq!(last.source_incident.units.len(), 1);
+        assert_eq!(last.source_incident.units[0].status, "on_scene");
+    }
+
+    // 5. Retry delivery A with the EXACT same delivery UID once REST recovers -> succeeds!
+    mock.fail_ticket1.store(false, Ordering::SeqCst);
+    let d1_retry = send_webhook("deliv-t1", d1_body).await;
+    assert_eq!(d1_retry.status(), StatusCode::OK);
+
+    // 6. Multi-ticket responder.status_changed atomicity: assign responder #5 to ticket #3 too,
+    //    fail GET incidents/3 while GET incidents/2 succeeds -> MUST return 500 and emit NOTHING.
+    let d3_assign = r#"{"event_type":"assign.created","timestamp":"2026-12-03T17:45:22Z","data":{"target_id":12,"actor_name":"admin","ticket_id":3,"details":{"ticket_id":3,"responder_id":5}}}"#.to_owned();
+    assert_eq!(
+        send_webhook("deliv-t3-assign", d3_assign).await.status(),
+        StatusCode::OK
+    );
+    let count_before_multi = emitted.lock().expect("lock").len();
+
+    mock.fail_ticket3.store(true, Ordering::SeqCst);
+    let multi_body = r#"{"event_type":"responder.status_changed","timestamp":"2026-12-03T17:45:23Z","data":{"target_type":"responder","target_id":5,"actor_name":"admin","details":{"new_status":"clear"}}}"#.to_owned();
+    let multi_fail = send_webhook("deliv-multi", multi_body.clone()).await;
+    assert_eq!(multi_fail.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        emitted.lock().expect("lock").len(),
+        count_before_multi,
+        "partial multi-ticket failure must not emit or commit"
+    );
+
+    // Once ticket #3 recovers, retrying `deliv-multi` updates BOTH ticket #2 and ticket #3 atomically.
+    mock.fail_ticket3.store(false, Ordering::SeqCst);
+    let multi_ok = send_webhook("deliv-multi", multi_body).await;
+    assert_eq!(multi_ok.status(), StatusCode::OK);
+    assert_eq!(emitted.lock().expect("lock").len(), count_before_multi + 2);
+
+    // 7. Dependent overlapping deliveries: `assign.created` (#99 on ticket #1) is blocked
+    //    inside REST while `responder.status_changed` for assign #99 arrives concurrently.
+    //    The dependent status change MUST return retryable 409 (not 200/drop), and retrying
+    //    the exact same delivery UID after `assign.created` commits MUST apply `on_scene`.
+    mock.fail_ticket1.store(true, Ordering::SeqCst);
+    let assign99_body = r#"{"event_type":"assign.created","timestamp":"2026-12-03T17:45:24Z","data":{"target_id":99,"actor_name":"admin","ticket_id":1,"details":{"ticket_id":1,"responder_id":5}}}"#.to_owned();
+    let assign99_task = tokio::spawn(send_webhook("deliv-assign-99", assign99_body.clone()));
+    mock.ticket1_entered.notified().await;
+
+    let status99_body = r#"{"event_type":"responder.status_changed","timestamp":"2026-12-03T17:45:25Z","data":{"target_type":"responder","target_id":99,"actor_name":"admin","details":{"assign_id":99,"new_status":"on_scene"}}}"#.to_owned();
+    let status99_conflict = send_webhook("deliv-status-99", status99_body.clone()).await;
+    assert_eq!(
+        status99_conflict.status(),
+        StatusCode::CONFLICT,
+        "dependent status webhook while assign.created is in-flight must return retryable 409"
+    );
+
+    // Release assign #99 so it fails transiently with 500.
+    mock.release_ticket1.notify_one();
+    assert_eq!(
+        assign99_task.await?.status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+
+    // Reverse retry ordering: if status #99 retries BEFORE assign #99 retries,
+    // it MUST STILL return retryable 409 (not 200 with zero affected tickets!).
+    assert_eq!(
+        send_webhook("deliv-status-99", status99_body.clone())
+            .await
+            .status(),
+        StatusCode::CONFLICT,
+        "status retry arriving before failed assign.created retries must stay 409"
+    );
+
+    // Now ticket #1 recovers, assign #99 commits, and status #99 succeeds cleanly.
+    mock.fail_ticket1.store(false, Ordering::SeqCst);
+    assert_eq!(
+        send_webhook("deliv-assign-99", assign99_body)
+            .await
+            .status(),
+        StatusCode::OK
+    );
+
+    // Now retry status #99 with the exact same UID -> succeeds and sets `on_scene`!
+    let status99_ok = send_webhook("deliv-status-99", status99_body).await;
+    assert_eq!(status99_ok.status(), StatusCode::OK);
+    {
+        let snaps = emitted.lock().expect("lock");
+        let last = snaps.last().expect("ticket 1 status 99 snapshot");
+        assert_eq!(last.ticket_id, 1);
+        assert!(
+            last.source_incident
+                .units
+                .iter()
+                .any(|u| u.status == "on_scene"),
+            "retried dependent status update must be applied on ticket #1"
+        );
+    }
+
     Ok(())
 }

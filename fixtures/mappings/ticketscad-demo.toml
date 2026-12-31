@@ -26,9 +26,11 @@ agency_id = "harlowcounty911.example"
 agency_type = ["psap", "fire", "ems"]
 
 # Incident types (`in_types.type`).
+# Use generic `MVA` for `"Vehicle Crash"` rather than `MVAINJY`, because a
+# generic crash label alone does not establish injury.
 [incident_type]
 "Structure Fire" = "FSTRU"
-"Vehicle Crash" = "MVAINJY"
+"Vehicle Crash" = "MVA"
 "Medical Emergency" = "SICK"
 examp1 = "FOTHER"
 examp2 = "MVA"
@@ -49,6 +51,10 @@ Closed = ["Closed"]
 "2" = 9
 
 # Unit types (`unit_types.name`).
+# Note (docs/GAPS.md, G-45): NENA-STA-021 §3.11 defines no generic "Engine" or
+# "Ambulance" token — only typed variants (Type 1/Type 2, ALS/BLS). These demo
+# mappings document Harlow's fictional fleet profile explicitly; a production
+# agency must verify its actual apparatus typing before asserting Type 1 or ALS.
 [unit_type]
 Engine = "StructureFireEngineType1"
 Ambulance = "GroundALSAmbulance"

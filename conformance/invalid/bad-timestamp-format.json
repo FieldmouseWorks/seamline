@@ -1,0 +1,12 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "invalid-test",
+  "generation": "gen-1",
+  "sequence": 1,
+  "publishedAt": "2026-12-03 18:00:00",
+  "source": { "mode": "roster", "coverage": "complete", "verifiedAt": "2026-12-03T18:00:00Z" },
+  "incidents": []
+}

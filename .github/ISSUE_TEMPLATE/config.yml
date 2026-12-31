@@ -1,8 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: SIX v0.1 Protocol Specification (spec/)
+    url: https://github.com/FieldmouseWorks/seamline/blob/main/spec/README.md
+    about: Read the free-to-adopt (MIT OR Apache-2.0) inter-CAD protocol spec, JSON Schemas, and conformance suite.
   - name: Standards Gap Register (docs/GAPS.md)
     url: https://github.com/FieldmouseWorks/seamline/blob/main/docs/GAPS.md
-    about: Read all 44 documented NENA STA-021 / STA-024 / CAD gaps before filing a new one.
+    about: Read the documented NENA STA-021 / STA-024 / CAD gaps before filing a new one.
   - name: Contributing Guide
     url: https://github.com/FieldmouseWorks/seamline/blob/main/CONTRIBUTING.md
     about: Setup instructions, project rules, and ways for dispatchers, standards reviewers, and developers to help.

@@ -5,15 +5,25 @@
 [![Rust >= 1.97](https://img.shields.io/badge/rust-%3E%3D%201.97%20(2024)-orange.svg)](Cargo.toml)
 
 Two neighboring 911 centers running different CAD vendors usually cannot see
-each other's active incidents without a custom, one-off interface — even though
-national standards for doing it already exist: NENA's **Emergency Incident Data
+each other's active incidents without an expensive, proprietary interface — even
+though national standards already exist: NENA's **Emergency Incident Data
 Object** (`NENA-STA-021.1b`) and **EIDO Conveyance** (`NENA-STA-024.1.1-2025`).
 
-**Seamline** is an open Rust reference implementation of those standards —
-conformance checker, agency code mapper, live external CAD adapter, mutual-TLS
-STA-024 transport, and view-only multi-agency board — with every gap, ambiguity,
-CAD mismatch, and implementation choice written down beside the code in
-[docs/GAPS.md](docs/GAPS.md).
+**Seamline** tackles that gap from both ends under **`MIT OR Apache-2.0`**:
+
+1. **Seamline Incident Exchange (`SIX` v0.1)** — a small, free-to-adopt HTTP/JSON
+   inter-CAD protocol ([spec/](spec/README.md)), offline Draft 2020-12 JSON
+   Schemas ([spec/schemas/](spec/schemas/)), RFP acceptance language
+   ([spec/extensions/procurement.md](spec/extensions/procurement.md)), and an
+   adversarial conformance suite ([conformance/](conformance/README.md)) that
+   small/open CADs and existing commercial-CAD export sidecars can adopt without
+   86 pages of NG9-1-1 WebSocket machinery or unlicensed vendor schemas.
+2. **Open Rust reference implementation of NENA EIDO & STA-024** — independent
+   conformance checker, agency code mapper, live external CAD adapter
+   (unmodified TicketsCAD v4), mutual-TLS STA-024 transport, and strictly
+   view-only multi-agency board — with every standards gap, CAD mismatch, and
+   implementation choice written down beside the code in
+   [docs/GAPS.md](docs/GAPS.md).
 
 > **Operational boundary:** Reference implementation, not certified for
 > production 911 operations. All agencies, people, incidents, and addresses in
@@ -75,6 +85,63 @@ cargo run -p seamline-cli -- board demo --drop-pinecrest-after 10
 
 </details>
 
+### Run the `SIX` v0.1 conformance suite (zero external schemas required)
+
+```bash
+cargo test --locked -p seamline-check --test six_conformance
+```
+
+<details>
+<summary>What a minimal valid SIX v0.1 feed looks like (~35 lines of JSON over HTTPS)</summary>
+
+```json
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "pinecrest-fire",
+  "generation": "75f68886-2515-4e8d-aeb7-183827dc578c",
+  "sequence": 1,
+  "publishedAt": "2026-12-03T17:40:05Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3"
+  },
+  "source": {
+    "mode": "roster",
+    "closures": "explicit",
+    "coverage": "complete",
+    "verifiedAt": "2026-12-03T17:40:04Z"
+  },
+  "incidents": [
+    {
+      "id": "inc-001",
+      "revision": 1,
+      "openedAt": "2026-12-03T17:40:00Z",
+      "updatedAt": "2026-12-03T17:40:00Z",
+      "type": { "local": "STRF", "text": "STRUCTURE FIRE", "common": "FSTRU" },
+      "status": { "local": "PND", "common": ["Active"], "queue": "holding" },
+      "priority": { "local": "P1", "common": 10 },
+      "disciplines": ["fire", "ems"],
+      "location": { "text": "418 N Granary St, Riverbend, KS" },
+      "units": [],
+      "quality": {
+        "units": { "capture": "complete", "disclosure": "full" },
+        "notes": { "capture": "complete", "disclosure": "full" }
+      }
+    }
+  ]
+}
+```
+
+That document passes Draft 2020-12 schema and registry checks as-is; pair it
+with the complete HTTPS binding (discovery document, TLS 1.3 authentication,
+`ETag`, and `Cache-Control` in [spec/http.md](spec/http.md)) — no NENA schema
+fetch, WebSocket server, or vendor SDK required.
+
+</details>
+
 ### Run the EIDO checker and 35-defect self-test
 
 Requires `curl` and `sha256sum` (or `shasum` on macOS) to fetch NENA's pinned,
@@ -94,7 +161,7 @@ cargo test --workspace
 
 Building an end-to-end implementation against an unmodified external CAD
 (`openises/TicketsCAD` v4) and all 86 pages of `NENA-STA-024.1.1-2025` produced
-**44 documented gaps, ambiguities, CAD mismatches, and implementation choices**
+**45 documented gaps, ambiguities, CAD mismatches, and implementation choices**
 in [docs/GAPS.md](docs/GAPS.md). A few concrete findings:
 
 | Finding | Evidence / Impact | Gap ID |
@@ -103,7 +170,7 @@ in [docs/GAPS.md](docs/GAPS.md). A few concrete findings:
 | **NENA's own sample EIDO fails RFC 4479 XSD validation and uses bare UUIDs.** | Independent `xmllint` validation against IETF/OGC XSDs fails NENA's `Sample call transfer EIDO.json` (missing mandatory `<dm:deviceID>` inside `<dm:device>`), and seven components use bare UUIDs instead of `urn:emergency:uid:eidodatacomponent:...`. | [G-06](docs/GAPS.md#g-06), [G-20](docs/GAPS.md#g-20) |
 | **STA-024 specifies subscriber-supplied `m4` filters and POSIX `expr` evaluation (`qualFilter`).** | Section 3.5.1 defines optional subscriber-supplied `m4` macros expanded inside a 911 notifier (explicitly warning implementors to neutralize `m4`'s `syscmd` shell escape). Seamline never executes `m4`/`expr` and refuses `qualFilter` with `406 Not Acceptable`. | [G-39](docs/GAPS.md#g-39) |
 | **Published `websocket.yaml` (v1.1) has broken wrapper schemas and typos.** | Outer wrapper schemas omit their wrapper key from `required` (so `{}` matches every `oneOf` branch), v1.1 push schemas misspell `requestAwarenes` / `cancelREequest`, and status `408` is missing from the YAML enum. | [G-37](docs/GAPS.md#g-37) |
-| **No `Pending` / `Holding` common incident status exists in STA-021.** | Section 3.3 defines 10 common incident statuses (`Active`, `ResourcesAssigned`, ...) but none for queued unassigned calls. Seamline infers Holding from incident status (`Active` without assigned/enroute/onscene/under-control/closed states) and zero active units. | [G-22](docs/GAPS.md#g-22) |
+| **No `Pending` / `Holding` common incident status exists in STA-021.** | Section 3.3 defines 10 common incident statuses (`Active`, `ResourcesAssigned`, ...) but none for queued unassigned calls — and naive inference from zero active units wrongly reverts cleared-while-open calls back to Holding. `seamline-board` guards against Holding regression (`Active (Units Cleared)`), and `SIX` v0.1 models `status.queue` explicitly (`holding`, `scheduled`, `working`, `open_unassigned`, `closed`, `cancelled`, `unknown`). | [G-22](docs/GAPS.md#g-22) |
 | **Real CAD APIs truncate or omit narratives with no EIDO completeness flag.** | Unmodified TicketsCAD v4 truncates API webhook `note_preview` at 120 bytes and omits Web UI note bodies entirely, while EIDO `NotesType` has no completeness field. Seamline emits an `[INCOMPLETE NARRATIVE]` advisory note that lights up a warning badge on the board. | [G-30](docs/GAPS.md#g-30), [G-43](docs/GAPS.md#g-43) |
 
 **Reproduce the sample EIDO findings yourself** (after `scripts/fetch-nena-schema.sh --with-sample`; XSD step requires `xmllint` and `python3`):
@@ -117,22 +184,28 @@ scripts/validate-pidf-xsd.sh vendor-nena/sample-call-transfer.json
 
 ## How it fits together
 
-Only **EIDO JSON (`NENA-STA-021.1b`)** crosses the seam between systems. Each
-agency keeps its own CAD codes in a plain, versioned TOML mapping file
-(`mapping_version = 1`), and local codes travel inside EIDO alongside their
-NENA/APCO common values so nothing local is lost.
+Only documented open wire formats cross between systems: **Seamline Incident
+Exchange (`SIX` v0.1)** ([spec/](spec/README.md)) for lightweight HTTP/file
+feeds, and **EIDO JSON (`NENA-STA-021.1b`) / STA-024** for NG9-1-1 gateways.
+Each agency keeps its own CAD codes in a plain, versioned TOML mapping file
+(`mapping_version = 1`), and local codes always travel beside their common
+registry values so nothing local is lost.
 
 ```text
   Harlow County 911 (STRF, MVAI, ONS)   ──► Mapping TOML ─┐
-  Pinecrest Metro 911 (SIG-F, 10-50I)   ──► Mapping TOML ─┼─► EIDO JSON (NENA-STA-021.1b)
+  Pinecrest Metro 911 (SIG-F, 10-50I)   ──► Mapping TOML ─┼─► Open Wire Formats
   TicketsCAD v4 (webhooks + REST v1)    ──► Mapping TOML ─┘       │
-                                                                  ├──► Transport & Board
+                                                                  ├──► SIX v0.1 (MIT OR Apache-2.0 — spec, schemas & conformance; runtime emitter planned)
+                                                                  │      spec/core.md + spec/http.md + Draft 2020-12 schemas
+                                                                  │      conformance/ (Rust six_conformance + Python parity smoke)
+                                                                  │
+                                                                  ├──► NENA EIDO / STA-024 Transport & Board
                                                                   │      seamline-convey (STA-024 mTLS: WS + /IncidentData/v1)
                                                                   │        (convey serve checks schema + 28 rules on ingest)
                                                                   │      seamline-board (view-only CAD console: Holding/Active/Closed,
                                                                   │        30s stale detection, raw rule checks per incident)
                                                                   │
-                                                                  └──► Independent Verification (CLI / CI)
+                                                                  └──► Independent EIDO Verification (CLI / CI)
                                                                          seamline-check (OpenAPI schema + 28 rules + 35-defect self-test)
                                                                          scripts/validate-pidf-xsd.sh (xmllint IETF/OGC PIDF-LO XSDs)
 ```
@@ -152,7 +225,10 @@ NENA/APCO common values so nothing local is lost.
 
 ### Project documentation
 
-- [docs/GAPS.md](docs/GAPS.md) — all 44 documented standards gaps, ambiguities, CAD mismatches, and implementation choices.
+- [AGENTS.md](AGENTS.md) — fast repository map, boundaries, and verification commands for contributors and coding agents.
+- [spec/README.md](spec/README.md) — **Seamline Incident Exchange (`SIX` v0.1)**: free-to-adopt (`MIT OR Apache-2.0`) open inter-CAD protocol specification, JSON Schema 2020-12 definitions, US NENA/APCO EIDO profile, fleet extension, and RFP procurement language.
+- [conformance/README.md](conformance/README.md) — adversarial positive, negative, and multi-step sequence test suite verified in Rust (`seamline-check`) with a minimal zero-dependency Python 3 parity smoke check (`scripts/check-six-conformance.py`).
+- [docs/GAPS.md](docs/GAPS.md) — all 45 documented standards gaps, ambiguities, CAD mismatches, and implementation choices.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — crate boundaries, CLI contracts, and security/trust boundaries.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — thesis, rules that hold, milestone evidence/limits, and open decisions.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, rules, recipes for adding checker rules or CAD adapters, and where help is wanted.
@@ -215,7 +291,7 @@ cargo run -p seamline-cli -- convey publish --url https://localhost:18443 \
 
 cargo run -p seamline-cli -- convey get --url https://localhost:18443 \
   --ca out/m2-pki/ca.pem --cert out/m2-pki/client.pem --key out/m2-pki/client.key \
-  --incident urn:emergency:uid:incidentid:m2026008801:cad.harlowcounty911.example
+  --incident urn:emergency:uid:incidentid:z4d2026z2d008801:cad.harlowcounty911.example
 ```
 
 Or attach the multi-agency board to external STA-024 mTLS notifiers:
@@ -273,7 +349,7 @@ and step-by-step recipes:
 - **Working dispatchers & PSAP staff:** Run `seamline board demo`, review the
   board layout and fictional agency mappings, and tell us what a dispatcher
   working a neighbor's call still needs on screen.
-- **NG9-1-1 / NENA standards reviewers:** Confirm, dispute, or expand the 44
+- **NG9-1-1 / NENA standards reviewers:** Confirm, dispute, or expand the 45
   entries in [docs/GAPS.md](docs/GAPS.md) — especially auditing `NENA-STA-010`
   registries ([G-06](docs/GAPS.md#g-06), [G-07](docs/GAPS.md#g-07)) and
   verifying our `STA-024` findings ([G-37](docs/GAPS.md#g-37)–[G-42](docs/GAPS.md#g-42)).

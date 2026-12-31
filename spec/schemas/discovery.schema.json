@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://seamline.example/schemas/six/v0.1/discovery.schema.json",
+  "title": "Seamline Incident Exchange (SIX) v0.1 Discovery Manifest",
+  "description": "Response schema for GET /six/v1. Dual-licensed MIT OR Apache-2.0.",
+  "type": "object",
+  "required": ["versions", "publisher", "agency", "roles", "feeds"],
+  "properties": {
+    "versions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "publisher": { "$ref": "common.schema.json#/$defs/domainId" },
+    "agency": { "$ref": "common.schema.json#/$defs/domainId" },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "observation_exporter",
+          "roster_publisher",
+          "receiver",
+          "exchange",
+          "eido_gateway"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "detail": { "type": "boolean" },
+        "longPoll": { "type": "boolean" },
+        "maxWaitSeconds": { "type": "integer", "minimum": 1, "maximum": 120 },
+        "gzip": { "type": "boolean" },
+        "eidoExport": { "type": "boolean" },
+        "fleetFeeds": { "type": "boolean" },
+        "exchangePut": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxCompressedBytes": { "type": "integer", "minimum": 1024 },
+        "maxDecompressedBytes": { "type": "integer", "minimum": 1024 },
+        "recommendedPollSeconds": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "registries": { "$ref": "common.schema.json#/$defs/registries" },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ext:[a-z0-9._-]+:[a-z0-9._-]+$"
+      },
+      "uniqueItems": true
+    },
+    "feeds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "href"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+          "kind": { "type": "string", "enum": ["incidents", "resources"] },
+          "mode": { "type": "string", "enum": ["roster", "observations"] },
+          "href": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "patternProperties": {
+    "^ext:[a-z0-9._-]+:[a-z0-9._-]+$": {}
+  },
+  "additionalProperties": false
+}

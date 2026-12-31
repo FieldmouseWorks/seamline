@@ -375,7 +375,11 @@ pub fn to_eido(incident: &SourceIncident, mapping: &Mapping) -> Result<Eido, Ada
     }
 
     // The incident itself.
+    // STA-021 §2.14 allows zero, one, or multiple primary dispositions. Only
+    // mark primary when a single disposition is present; never fabricate primacy
+    // from array order on multi-disposition calls (docs/GAPS.md, G-28).
     let mut dispositions = Vec::new();
+    let single_disposition = incident.dispositions.len() == 1;
     for (index, code) in incident.dispositions.iter().enumerate() {
         dispositions.push(Disposition {
             prologue: part_by(
@@ -384,7 +388,7 @@ pub fn to_eido(incident: &SourceIncident, mapping: &Mapping) -> Result<Eido, Ada
                 dispatcher_ref.clone(),
             )?,
             disposition_common_registry_code: mapping.disposition[code].clone(),
-            disposition_primary_indicator: Some(index == 0),
+            disposition_primary_indicator: single_disposition.then_some(true),
             disposition_description_text: Some(code.clone()),
         });
     }

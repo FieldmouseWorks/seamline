@@ -1,0 +1,49 @@
+{
+  "id": "seq-05-observation-aging-without-closure",
+  "description": "A dispatch-only observations feed with closures: unavailable ages stale observations past the observation window into an aged state without fabricating queue == closed.",
+  "homeAgency": "riverbendfire.example",
+  "evalNow": "2026-12-03T22:00:00Z",
+  "observationAgeThresholdSecs": 3600,
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "smtp-bridge.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "volunteer-paging",
+        "generation": "gen-seq-05",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:00:00Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2"
+        },
+        "source": {
+          "mode": "observations",
+          "closures": "unavailable",
+          "coverage": "partial",
+          "verifiedAt": null,
+          "lastObservationAt": "2026-12-03T18:00:00Z"
+        },
+        "incidents": [
+          {
+            "id": "obs-seq-05",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:00:00Z",
+            "updatedAt": "2026-12-03T18:00:00Z",
+            "type": { "local": "BRUSH", "common": "FBRUSH" },
+            "status": { "local": "DISPATCHED", "queue": "working" },
+            "location": { "text": "NB Hwy 9 MP 14" },
+            "quality": { "units": { "capture": "unknown", "disclosure": "full" } }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "incidentId": "obs-seq-05",
+    "agedObservation": true,
+    "finalQueueNot": "closed"
+  }
+}

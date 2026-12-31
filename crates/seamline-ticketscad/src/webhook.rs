@@ -112,16 +112,32 @@ pub fn verify_signature_v2(
     }
 }
 
+/// Result of claiming an incoming `X-Webhook-Delivery` UUID prior to processing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryClaim {
+    /// First time seeing this delivery UID; now marked in-flight until
+    /// [`DeliveryDeduper::commit_delivery`] or [`DeliveryDeduper::abort_delivery`].
+    New,
+    /// Already processed and committed successfully.
+    AlreadyDelivered,
+    /// Currently being processed by another in-flight request.
+    InFlight,
+}
+
 /// Bounded in-memory deduplicator keyed by `X-Webhook-Delivery` UUID.
 ///
 /// TicketsCAD reuses the same `delivery_uid` across automatic retries and admin
-/// replays (`inc/webhooks.php:156`), so recognizing previously seen UIDs makes
-/// webhook handling idempotent without unbounded memory growth.
+/// replays (`inc/webhooks.php:156`). Callers should claim a delivery via
+/// [`DeliveryDeduper::begin_delivery`], call [`DeliveryDeduper::commit_delivery`]
+/// only once downstream fetch/conversion succeeds, and call
+/// [`DeliveryDeduper::abort_delivery`] on transient failure so retries are never
+/// silently dropped as duplicates.
 #[derive(Debug, Clone)]
 pub struct DeliveryDeduper {
     capacity: usize,
     order: VecDeque<String>,
     seen: HashSet<String>,
+    in_flight: HashSet<String>,
 }
 
 impl DeliveryDeduper {
@@ -131,17 +147,34 @@ impl DeliveryDeduper {
             capacity: cap,
             order: VecDeque::with_capacity(cap),
             seen: HashSet::with_capacity(cap),
+            in_flight: HashSet::new(),
         }
     }
 
-    /// Returns `true` if `uid` is new (and records it), or `false` if already seen.
-    pub fn mark_if_new(&mut self, uid: &str) -> bool {
+    /// Claims `uid` before processing without permanently marking it delivered.
+    pub fn begin_delivery(&mut self, uid: &str) -> DeliveryClaim {
         let trimmed = uid.trim();
         if trimmed.is_empty() {
-            return true;
+            return DeliveryClaim::New;
         }
         if self.seen.contains(trimmed) {
-            return false;
+            return DeliveryClaim::AlreadyDelivered;
+        }
+        if !self.in_flight.insert(trimmed.to_owned()) {
+            return DeliveryClaim::InFlight;
+        }
+        DeliveryClaim::New
+    }
+
+    /// Commits a successfully processed delivery UID so future retries deduplicate.
+    pub fn commit_delivery(&mut self, uid: &str) {
+        let trimmed = uid.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        self.in_flight.remove(trimmed);
+        if self.seen.contains(trimmed) {
+            return;
         }
         if self.order.len() >= self.capacity
             && let Some(oldest) = self.order.pop_front()
@@ -151,7 +184,14 @@ impl DeliveryDeduper {
         let owned = trimmed.to_owned();
         self.seen.insert(owned.clone());
         self.order.push_back(owned);
-        true
+    }
+
+    /// Releases an in-flight delivery UID after transient failure so retries proceed.
+    pub fn abort_delivery(&mut self, uid: &str) {
+        let trimmed = uid.trim();
+        if !trimmed.is_empty() {
+            self.in_flight.remove(trimmed);
+        }
     }
 }
 
@@ -474,14 +514,32 @@ mod tests {
     }
 
     #[test]
-    fn deduper_evicts_oldest_at_capacity() {
+    fn aborted_delivery_is_retryable_committed_deduplicates_and_evicts_at_capacity() {
         let mut dedup = DeliveryDeduper::new(2);
-        assert!(dedup.mark_if_new("u1"));
-        assert!(!dedup.mark_if_new("u1"));
-        assert!(dedup.mark_if_new("u2"));
-        assert!(dedup.mark_if_new("u3")); // evicts u1
-        assert!(!dedup.mark_if_new("u2"));
-        assert!(dedup.mark_if_new("u1")); // u1 evicted, treated as new
+        assert_eq!(dedup.begin_delivery("deliv-1"), DeliveryClaim::New);
+        assert_eq!(dedup.begin_delivery("deliv-1"), DeliveryClaim::InFlight);
+
+        // Simulated transient REST failure: abort releases the claim so retry succeeds.
+        dedup.abort_delivery("deliv-1");
+        assert_eq!(dedup.begin_delivery("deliv-1"), DeliveryClaim::New);
+
+        // Once downstream processing succeeds, commit makes future replays idempotent.
+        dedup.commit_delivery("deliv-1");
+        assert_eq!(
+            dedup.begin_delivery("deliv-1"),
+            DeliveryClaim::AlreadyDelivered
+        );
+
+        // Capacity eviction drops the oldest committed entry.
+        assert_eq!(dedup.begin_delivery("deliv-2"), DeliveryClaim::New);
+        dedup.commit_delivery("deliv-2");
+        assert_eq!(dedup.begin_delivery("deliv-3"), DeliveryClaim::New);
+        dedup.commit_delivery("deliv-3");
+        assert_eq!(
+            dedup.begin_delivery("deliv-2"),
+            DeliveryClaim::AlreadyDelivered
+        );
+        assert_eq!(dedup.begin_delivery("deliv-1"), DeliveryClaim::New);
     }
 
     #[test]

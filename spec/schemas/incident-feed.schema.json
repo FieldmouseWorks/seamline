@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://seamline.example/schemas/six/v0.1/incident-feed.schema.json",
+  "title": "Seamline Incident Exchange (SIX) v0.1 Incident Feed",
+  "description": "Atomic operational roster or observation feed schema (kind: incidents). Dual-licensed MIT OR Apache-2.0.",
+  "type": "object",
+  "required": [
+    "version",
+    "kind",
+    "publisher",
+    "agency",
+    "feed",
+    "generation",
+    "sequence",
+    "publishedAt",
+    "source",
+    "incidents"
+  ],
+  "properties": {
+    "version": { "const": "0.1" },
+    "kind": { "const": "incidents" },
+    "publisher": { "$ref": "common.schema.json#/$defs/domainId" },
+    "agency": { "$ref": "common.schema.json#/$defs/domainId" },
+    "agencies": {
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/agencyEntry" }
+    },
+    "feed": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "generation": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+    "sequence": { "type": "integer", "minimum": 0 },
+    "publishedAt": { "$ref": "common.schema.json#/$defs/rfc3339" },
+    "registries": { "$ref": "common.schema.json#/$defs/registries" },
+    "mappingRevision": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+    "source": { "$ref": "common.schema.json#/$defs/sourceInfo" },
+    "criticalExtensions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ext:[a-z0-9._-]+:[a-z0-9._-]+$"
+      },
+      "uniqueItems": true
+    },
+    "incidents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "openedAt",
+          "updatedAt",
+          "type",
+          "status",
+          "location",
+          "quality"
+        ],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "number": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "trackingId": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "detailRevision": { "type": "integer", "minimum": 1 },
+          "openedAt": { "$ref": "common.schema.json#/$defs/nullableRfc3339" },
+          "updatedAt": { "$ref": "common.schema.json#/$defs/nullableRfc3339" },
+          "type": { "$ref": "common.schema.json#/$defs/incidentType" },
+          "status": { "$ref": "common.schema.json#/$defs/incidentStatus" },
+          "priority": { "$ref": "common.schema.json#/$defs/priority" },
+          "disciplines": { "$ref": "common.schema.json#/$defs/disciplines" },
+          "servingAgencies": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/servingAgency" }
+          },
+          "radioChannel": { "$ref": "common.schema.json#/$defs/nonEmptyString" },
+          "location": { "$ref": "common.schema.json#/$defs/location" },
+          "units": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/unitAssignment" }
+          },
+          "dispositions": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/disposition" }
+          },
+          "timeline": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/timelineEvent" }
+          },
+          "safetyReportAvailable": { "type": "boolean" },
+          "quality": { "$ref": "common.schema.json#/$defs/qualityMap" },
+          "criticalExtensions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^ext:[a-z0-9._-]+:[a-z0-9._-]+$"
+            },
+            "uniqueItems": true
+          }
+        },
+        "patternProperties": {
+          "^ext:[a-z0-9._-]+:[a-z0-9._-]+$": {}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "patternProperties": {
+    "^ext:[a-z0-9._-]+:[a-z0-9._-]+$": {}
+  },
+  "additionalProperties": false
+}

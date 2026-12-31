@@ -1,0 +1,896 @@
+{
+  "id": "seq-03-stale-detail-redaction-suppression",
+  "description": "Tests persistent detailRevision watermarks (from rosters AND from accepted/suppressed details when rosters omit detailRevision), independent per-domain disclosure across notes, unitHistory, and safety, and cache/watermark fencing when newer details withhold all domains or combine withholding with over-disclosure.",
+  "homeAgency": "riverbendfire.example",
+  "recipientDiscipline": "fire",
+  "staleThresholdSecs": 30,
+  "evalNow": "2026-12-03T18:12:20Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "generation": "gen-seq-03",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:10:00Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:10:00Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-03",
+            "number": "26-0701",
+            "revision": 1,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "210 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-detail-wm",
+            "number": "26-0702",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "211 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-all-withheld",
+            "number": "26-0703",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "212 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-mixed-withheld",
+            "number": "26-0704",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "213 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "unitHistory": { "capture": "complete", "disclosure": "filtered" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-safety-withheld",
+            "number": "26-0705",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "214 Oak St, Riverbend, KS" },
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "filtered" },
+              "unitHistory": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] }
+            }
+          },
+          {
+            "id": "inc-seq-03-notes-withheld",
+            "number": "26-0706",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "216 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [
+          {
+            "id": "n-1",
+            "kind": "remark",
+            "at": "2026-12-03T18:09:30Z",
+            "text": "SYNTHETIC SENSITIVE TACTICAL NOTE TO BE REDACTED"
+          }
+        ],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-03-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-detail-wm",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-dwm-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-detail-wm",
+        "revision": 1,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:10:15Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-dwm-2",
+              "sceneStatus": "not_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "on_scene_command",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:10Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-all-withheld",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-aw-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-all-withheld",
+        "revision": 1,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:10:15Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+          "unitHistory": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+          "safety": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] }
+        },
+        "timeline": []
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-all-withheld",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-aw-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-mixed-withheld",
+        "revision": 1,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:10:15Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+          "unitHistory": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] }
+        },
+        "timeline": []
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-mixed-withheld",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "unitHistory": { "capture": "complete", "disclosure": "filtered" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-mw-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-safety-withheld",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:05Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "filtered" },
+          "unitHistory": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [
+          {
+            "id": "n-sw-1",
+            "kind": "remark",
+            "at": "2026-12-03T18:10:02Z",
+            "text": "Filtered non-sensitive remark remains visible while safety and unitHistory are withheld."
+          },
+          {
+            "id": "u-sw-1",
+            "kind": "unit_status",
+            "at": "2026-12-03T18:10:03Z",
+            "assignmentId": "a-sw-1",
+            "status": { "local": "ONS" }
+          }
+        ],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-sw-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-notes-withheld",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:05Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [
+          {
+            "id": "n-nw-1",
+            "kind": "remark",
+            "at": "2026-12-03T18:10:02Z",
+            "text": "WITHHELD"
+          }
+        ],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-nw-1",
+              "sceneStatus": "not_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "on_scene_command",
+              "scope": "Rear",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "generation": "gen-seq-03",
+        "sequence": 2,
+        "publishedAt": "2026-12-03T18:11:00Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:11:00Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-03",
+            "number": "26-0701",
+            "revision": 2,
+            "detailRevision": 2,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:11:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "210 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-detail-wm",
+            "number": "26-0702",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "211 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-all-withheld",
+            "number": "26-0703",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "212 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-mixed-withheld",
+            "number": "26-0704",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "213 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "unitHistory": { "capture": "complete", "disclosure": "filtered" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-safety-withheld",
+            "number": "26-0705",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "214 Oak St, Riverbend, KS" },
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "filtered" },
+              "unitHistory": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] }
+            }
+          },
+          {
+            "id": "inc-seq-03-notes-withheld",
+            "number": "26-0706",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "216 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "generation": "gen-seq-03",
+        "sequence": 3,
+        "publishedAt": "2026-12-03T18:11:30Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:11:30Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-03-all-withheld",
+            "number": "26-0703",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "212 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-mixed-withheld",
+            "number": "26-0704",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "213 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "unitHistory": { "capture": "complete", "disclosure": "filtered" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-safety-withheld",
+            "number": "26-0705",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "214 Oak St, Riverbend, KS" },
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "filtered" },
+              "unitHistory": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] }
+            }
+          },
+          {
+            "id": "inc-seq-03-notes-withheld",
+            "number": "26-0706",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "216 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "generation": "gen-seq-03",
+        "sequence": 4,
+        "publishedAt": "2026-12-03T18:12:00Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:12:00Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-03",
+            "number": "26-0701",
+            "revision": 3,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:12:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "210 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-detail-wm",
+            "number": "26-0702",
+            "revision": 2,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:12:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "211 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-all-withheld",
+            "number": "26-0703",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "212 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-mixed-withheld",
+            "number": "26-0704",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "213 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "full" },
+              "unitHistory": { "capture": "complete", "disclosure": "filtered" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-03-safety-withheld",
+            "number": "26-0705",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "214 Oak St, Riverbend, KS" },
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "filtered" },
+              "unitHistory": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] }
+            }
+          },
+          {
+            "id": "inc-seq-03-notes-withheld",
+            "number": "26-0706",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:09:00Z",
+            "updatedAt": "2026-12-03T18:10:00Z",
+            "type": { "local": "FIGHT", "common": "FIGHT" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "216 Oak St, Riverbend, KS" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "notes": { "capture": "complete", "disclosure": "withheld", "reasons": ["policy_redacted"] },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [
+          {
+            "id": "n-1",
+            "kind": "remark",
+            "at": "2026-12-03T18:09:30Z",
+            "text": "SYNTHETIC SENSITIVE TACTICAL NOTE TO BE REDACTED"
+          }
+        ],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-03-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "pinecrest-fire",
+        "id": "inc-seq-03-detail-wm",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:10:01Z",
+        "quality": {
+          "notes": { "capture": "complete", "disclosure": "full" },
+          "safety": { "capture": "complete", "disclosure": "full" }
+        },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-dwm-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front",
+              "appliesTo": ["fire"],
+              "assertedAt": "2026-12-03T18:10:00Z",
+              "expiresAt": "2026-12-03T18:20:00Z"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "incidentId": "inc-seq-03",
+    "cachedDetailSuppressed": true,
+    "visibleTimelineCount": 0,
+    "detailAssertions": {
+      "inc-seq-03": {
+        "feed": "pinecrest-fire",
+        "cachedDetailSuppressed": true,
+        "visibleTimelineCount": 0
+      },
+      "inc-seq-03-detail-wm": {
+        "feed": "pinecrest-fire",
+        "cachedDetailSuppressed": true,
+        "visibleTimelineCount": 0
+      },
+      "inc-seq-03-all-withheld": {
+        "feed": "pinecrest-fire",
+        "cachedDetailSuppressed": true,
+        "visibleTimelineCount": 0
+      },
+      "inc-seq-03-mixed-withheld": {
+        "feed": "pinecrest-fire",
+        "cachedDetailSuppressed": true,
+        "visibleTimelineCount": 0
+      },
+      "inc-seq-03-safety-withheld": {
+        "feed": "pinecrest-fire",
+        "cachedDetailSuppressed": false,
+        "visibleTimelineCount": 1
+      },
+      "inc-seq-03-notes-withheld": {
+        "feed": "pinecrest-fire",
+        "cachedDetailSuppressed": true,
+        "visibleTimelineCount": 0
+      }
+    },
+    "safetyEvaluations": {
+      "inc-seq-03": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-03-detail-wm": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-03-all-withheld": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-03-mixed-withheld": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-03-safety-withheld": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-03-notes-withheld": {
+        "feed": "pinecrest-fire",
+        "effectiveStatus": "not_secure",
+        "conflict": false,
+        "activeReportCount": 1
+      }
+    }
+  }
+}

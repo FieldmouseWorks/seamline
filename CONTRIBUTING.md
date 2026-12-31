@@ -1,9 +1,12 @@
 # Contributing to Seamline
 
 Seamline is an open reference implementation of NENA's Emergency Incident Data
-Object (**NENA-STA-021.1b**) and EIDO Conveyance (**NENA-STA-024.1.1-2025**)
-standards, paired with an honest register of every gap, ambiguity, CAD mismatch,
-and design choice encountered along the way ([docs/GAPS.md](docs/GAPS.md)).
+Object (**NENA-STA-021.1b**) and EIDO Conveyance (**NENA-STA-024.1.1-2025**),
+paired with **Seamline Incident Exchange (`SIX` v0.1)** ([spec/](spec/README.md),
+[conformance/](conformance/README.md)) and an honest register of every gap,
+ambiguity, CAD mismatch, and design choice encountered along the way
+([docs/GAPS.md](docs/GAPS.md)). For a fast repository map, see
+[AGENTS.md](AGENTS.md).
 
 Contributions do not have to be Rust code. Dispatchers, CAD administrators,
 NG9-1-1 standards experts, and developers all have distinct, high-value ways to
@@ -24,9 +27,13 @@ repository (full list in [docs/ROADMAP.md](docs/ROADMAP.md#rules-that-hold)):
    declare no license ([G-01](docs/GAPS.md#g-01), [G-37](docs/GAPS.md#g-37)).
    Keep schemas fetched, pinned, and SHA-256 verified by
    `scripts/fetch-nena-schema.sh` into git-ignored `vendor-nena/`.
-3. **EIDO is the only format across the seam.** Local codes always travel beside
-   their NENA common values; unmapped local codes fail conversion loudly and by
-   name instead of guessing.
+3. **Documented open wire formats only across the seam.** Lightweight HTTP/file
+   feeds use **Seamline Incident Exchange (`SIX` v0.1)** ([spec/](spec/README.md)),
+   and NG9-1-1 gateways use **NENA EIDO (`NENA-STA-021.1b`) / STA-024**. Local
+   codes always travel beside their common values. An unmapped local code blocks
+   that equivalence assertion and blocks strict EIDO conversion loudly by name,
+   while `SIX` feeds flag it as `unmapped: true` (`common: null`) instead of
+   suppressing an active emergency from a neighbor's screen.
 4. **The checker stays independent.** `seamline-check` must never depend on
    `seamline-eido`'s model structs or ID builders — only its static Chapter 3
    code lists.
@@ -78,6 +85,8 @@ Proof-gate item 6 requires people who know the standards to confirm or dispute
   `seamline check --format json <synthetic.eido.json>` against a synthetic EIDO
   exported by another CAD or EIDO generator and report what fails or warns via a
   [CAD Adapter / Interop Report](https://github.com/FieldmouseWorks/seamline/issues/new?template=adapter-or-interop.yml).
+- Validate a synthetic `SIX` v0.1 feed against [spec/schemas/](spec/schemas/)
+  and the adversarial suite in [conformance/](conformance/README.md).
 - Test `seamline convey` (client or notifier) against another `NENA-STA-024`
   implementation using a synthetic test incident and test certificates.
 - Build a new source adapter crate (see recipe below) for another open-source
@@ -123,6 +132,9 @@ Scoped starter and medium tasks looking for help right now:
 ### Setup & verification commands
 
 ```bash
+# 0. Run offline SIX v0.1 conformance (no fetched NENA schemas required)
+cargo test --locked -p seamline-check --test six_conformance
+
 # 1. Fetch NENA's pinned OpenAPI schemas (into git-ignored vendor-nena/)
 scripts/fetch-nena-schema.sh --with-sample
 

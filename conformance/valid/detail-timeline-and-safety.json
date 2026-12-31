@@ -1,0 +1,72 @@
+{
+  "version": "0.1",
+  "kind": "incident_detail",
+  "publisher": "cad.harlowcounty911.example",
+  "feed": "pinecrest-fire",
+  "id": "inc-holding-001",
+  "revision": 6,
+  "detailRevision": 3,
+  "publishedAt": "2026-12-03T17:50:00Z",
+  "quality": {
+    "notes": { "capture": "complete", "disclosure": "full" },
+    "unitHistory": { "capture": "complete", "disclosure": "full" },
+    "safety": { "capture": "complete", "disclosure": "full" }
+  },
+  "timeline": [
+    {
+      "id": "event-82",
+      "kind": "unit_status",
+      "at": "2026-12-03T17:49:20Z",
+      "sequence": 82,
+      "agency": "riverbendfire.example",
+      "assignmentId": "a-992",
+      "unitId": "resource-184",
+      "callsign": "E41",
+      "status": { "local": "ONS", "primary": "NotAvailable", "secondary": ["OnScene"] }
+    },
+    {
+      "id": "event-81",
+      "kind": "remark",
+      "at": "2026-12-03T17:48:44Z",
+      "sequence": 81,
+      "agency": "harlowcounty911.example",
+      "author": "d07",
+      "text": "Access from north entrance; hydrant on northeast corner.",
+      "completeness": "full",
+      "provenance": {
+        "origin": "dispatcher",
+        "transformation": "none",
+        "verification": "human_verified",
+        "observedAt": "2026-12-03T17:48:44Z"
+      }
+    },
+    {
+      "id": "event-80",
+      "kind": "unit_status",
+      "at": "2026-12-03T17:44:10Z",
+      "sequence": 80,
+      "agency": "riverbendfire.example",
+      "assignmentId": "a-992",
+      "unitId": "resource-184",
+      "callsign": "E41",
+      "status": { "local": "DSP", "primary": "NotAvailable", "secondary": ["Dispatched"] }
+    }
+  ],
+  "safety": {
+    "reports": [
+      {
+        "id": "report-31",
+        "sceneStatus": "reported_secure",
+        "reportedByAgency": "riverbendpd.example",
+        "source": "dispatcher_confirmed",
+        "scope": "North entrance and exterior lot",
+        "appliesTo": ["fire", "ems"],
+        "stagingLocation": {
+          "text": "N Granary St & E Mill Rd, Riverbend, KS"
+        },
+        "assertedAt": "2026-12-03T17:49:20Z",
+        "expiresAt": "2026-12-03T17:59:20Z"
+      }
+    ]
+  }
+}

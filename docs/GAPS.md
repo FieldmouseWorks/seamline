@@ -89,10 +89,16 @@ for an agency, `local@agency` for an agent, a host name for a system,
 `urn:emergency:uid:callid:<unique>:<system>` for a call, and
 `urn:emergency:uid:eidodatacomponent:<unique>:<agency>` for other components
 (2.1). The checker treats DNS domain names and URN prefixes case-insensitively
-per RFC 1035 and RFC 8141, while the adapter emits canonical lower-case forms
-and sanitizes spaces or slashes in CAD logins/unit names. NENA-STA-010 also
-sets length bounds (10–32 characters on `callid` unique strings); this project
-does not yet enforce length bounds until NENA-STA-010 is read line by line.
+per RFC 1035 and RFC 8141, while `seamline_eido::ids::Unique::from_local` uses
+a prefix-free, strictly injective `[a-z0-9]` encoding (`0-9`/`a-y` verbatim,
+`z` -> `zz`, other bytes -> `z<hex>`) so distinct punctuated local numbers such
+as `A-123` and `A1-23` can never collide. *Migration note:* changing from prior
+lossy punctuation stripping alters derived URNs for punctuated local IDs;
+production upgrades spanning active incidents should resolve incident URNs
+through a durable local allocation ledger rather than recomputing them live.
+NENA-STA-010 also sets length bounds (10–32 characters on `callid` unique
+strings); this project does not yet enforce length bounds until NENA-STA-010 is
+read line by line.
 NENA's own sample identifies seven components with bare UUIDs instead of the
 `eidodatacomponent` URN, so rule S9 warns and does not fail.
 Fictional agencies here use the reserved `.example` domain.
@@ -239,11 +245,16 @@ On a multi-discipline incident, Fire and EMS routinely clear or transport well
 before Police finish a crash investigation or report. EIDO attaches
 `dispositionComponent` to `incidentComponent` rather than to individual
 `dispatchComponent` or `agencyComponent` entries, so multi-agency dispositions
-share one flat list with only a single `dispositionPrimaryIndicator` boolean.
+share one flat list. Note: `NENA-STA-021.1b` §2.14 (p. 38) permits zero, one,
+or multiple `dispositionPrimaryIndicator: true` entries rather than restricting
+an incident to a single primary disposition, so an adapter must not fabricate
+primacy from array order when multiple dispositions exist.
 *Choice:* represent partial-discipline clearance through unit statuses
-(`Cleared` / `Transporting` while Police units remain `OnScene`) and record
-all closing disposition codes in order on `incidentComponent` at close,
-leaving per-agency disposition attribution as an open EIDO limitation.
+(`Cleared` / `Transporting` while Police units remain `OnScene`), mark
+`dispositionPrimaryIndicator: true` only for a single disposition (omitting it
+when multiple dispositions lack explicit source primacy), and leave per-agency
+disposition attribution as an open EIDO limitation (addressed structurally in
+[spec/core.md](../spec/core.md) via `dispositions[].agency`).
 
 ## Mapping local codes to common ones
 
@@ -265,10 +276,17 @@ Section 3.3 (`EIDO-IncidentStatus-Common`) defines ten values (`Active`,
 `ResourcesAssigned`, `ResourcesEnroute`, `ResourcesOnscene`,
 `StructureCleared`) and no value for a queued call awaiting dispatch. On a
 shared board, distinguishing active-dispatched from holding calls is a core
-dispatcher need.
+dispatcher need — *and* inferring `Holding` solely from `active_unit_count == 0`
+is operationally unsafe because a previously worked call whose units have all
+cleared while the ticket stays open (observed in M1 TicketsCAD snapshot 11)
+would regress back into `Holding`.
 *Choice:* map local `PND` to `["Active"]`, keeping `"PND"` in
-`incidentStatusInternalText`; a board distinguishes holding calls by the
-absence of `ResourcesAssigned` / `emergencyResourceComponent`.
+`incidentStatusInternalText`; `seamline-board` classifies a call as `Holding`
+only when it has zero units, zero `dispatchComponent` entries, no resource-stage
+common status, and was never previously `Active` (labeling cleared-but-open
+calls `Active (Units Cleared)`). In [spec/core.md](../spec/core.md) (`SIX` v0.1),
+this is solved structurally via an explicit 7-value `status.queue` enum
+(`holding | scheduled | working | open_unassigned | closed | cancelled | unknown`).
 
 <a id="g-11"></a>
 **G-11. An EIDO wants a "last updated" time and author on every component.**
@@ -427,16 +445,19 @@ In real dispatch operations, units have statuses even when not assigned to any
 call — available in quarters, available on radio, out of service mechanical,
 training, meal, shift change, unmanned. EIDO's `EIDO-SecondaryUnitStatus-Common`
 (3.10) includes many of those states (`Station`, `InService`, `OutofService`,
-`EquipmentIssues`, `Training`, `Meal`, `OffDuty`, `Unmanned`), and the OpenAPI
-schema leaves `incidentComponent` optional — yet the root EIDO `$id` is still
-defined as an Incident Tracking Identifier (`urn:emergency:uid:incidentid:...`,
-2.4), making standalone fleet readiness awkward to model as an incident object.
-*Choice:* Seamline's current profile is incident-scoped (every emitted EIDO
-describes one incident and the units attached to it); standalone off-call unit
-status monitoring is noted as a separate operational surface outside the
-incident-only profile for now. (Note: NENA-STA-024.1.1-2025 adds
-`requestSubType: "resource"` and `resourceDiscovery`, though with schema/text
-discrepancies noted in `G-37`.)
+`EquipmentIssues`, `Training`, `Meal`, `OffDuty`, `Unmanned`), the OpenAPI
+schema leaves `incidentComponent` optional, and `NENA-STA-021.1b` §2.4 (p. 14)
+explicitly defines the identifier convention for EIDOs exchanged outside an
+incident: unique string **`0`** (`urn:emergency:uid:incidentid:0:<element>`),
+pairing with `NENA-STA-024` `requestSubType: "resource"` and `resourceDiscovery`
+(subject to the `websocket.yaml` defects in `G-37`). Because every non-incident
+resource EIDO from an issuer shares that same root `$id`, a store keyed solely
+by root `$id` would clobber fleet records.
+*Choice:* `seamline-convey::IncidentStore` detects non-incident `0` root EIDOs
+and stores them separately keyed by `(issuingElementIdentification, resource.$id)`;
+for the open `SIX` v0.1 protocol, off-incident fleet readiness is a first-class
+optional capability ([spec/extensions/fleet.md](../spec/extensions/fleet.md))
+keyed by `(agency, id)` reusing the same HTTP feed envelope.
 
 ## EIDO conveyance and transport (M2: NENA-STA-024.1.1-2025)
 
@@ -529,11 +550,14 @@ and `/IncidentData/Versions`), enforcing `Accept: application/emergency.eido+jso
 
 <a id="g-41"></a>
 **G-41. External NG9-1-1 infrastructure dependencies (PCA PKI, S/AL, ECRF, IDX, Logger FE, DRM).**
-STA-024 requires mutual TLS with credentials traceable to the NG9-1-1 PSAP
-Credentialing Agency (3.2, 3.15), endpoint discovery via S/AL and ECRF (3.1),
-an IDX architecture deferred to future `NENA-STA-010.3.1` (5.4.1), logging of
-17 event types to an external NG9-1-1 Logger FE (3.14), and STA-010 DRM policy
-filtering (3.12).
+STA-024 distinguishes **discovery**, **registration**, and **authentication**:
+endpoint discovery via S/AL and ECRF is *optional* (STA-024 §3.1, p. 12), while
+mutual TLS with credentials traceable to the NG9-1-1 PSAP Credentialing Agency
+is *mandatory* for standard i3 exchanges (STA-024 §3.2, §3.15), and STA-021
+separately expects S/AL registration for agency identifiers. STA-024 also
+assumes an IDX architecture deferred to future `NENA-STA-010.3.1` (5.4.1),
+logging of 17 event types to an external NG9-1-1 Logger FE (3.14), and STA-010
+DRM policy filtering (3.12).
 *Choice:* enforce genuine mutual TLS (client certificate required and verified
 against a configured CA bundle) with standard PEM file inputs plus a built-in
 local test CA generator (`seamline convey init-ca`) so real PCA/agency certs
@@ -588,7 +612,23 @@ judgement, 2026-12-03) driven by STA-024 `minRate` heartbeats (subscribing at
 `STALE` / `FEED LOST` banner and row styling whenever a feed misses its pulse
 or disconnects, *and* separately displays each incident's own EIDO
 `lastUpdateTimeStamp` age so dispatchers can spot both transport drops and
-quiet incidents.
+quiet incidents. In [spec/core.md](../spec/core.md) (`SIX` v0.1), transport age,
+upstream `source.verifiedAt`, and `incident.updatedAt` are formally separated
+as three independent clocks.
+
+<a id="g-45"></a>
+**G-45. NENA-STA-021 §3.11 lacks generic `Engine` and `Ambulance` unit types.**
+`EIDO-EmergencyResourceType-Common` (3.11) defines only typed apparatus variants
+(`StructureFireEngineType1`, `StructureFireEngineType2`, `GroundALSAmbulance`,
+`GroundBLSAmbulance`, `MedicalTransportVehicle`) and no generic `Engine` or
+`Ambulance` token. Small or legacy CADs (such as TicketsCAD's default unit
+types) often store only `"Engine"` or `"Ambulance"`, forcing an agency mapping
+either to over-assert apparatus typing (Type 1 / ALS) or block EIDO conversion.
+*Choice:* document apparatus-type assumptions explicitly in demo mappings
+([fixtures/mappings/ticketscad-demo.toml](../fixtures/mappings/ticketscad-demo.toml)),
+fix over-specific incident mappings (`"Vehicle Crash"` → `"MVA"` rather than
+`"MVAINJY"`), and separate Structural, Registry, and human-reviewed Mapping
+validity in `SIX` v0.1 ([spec/core.md](../spec/core.md#62-three-layer-validation)).
 
 ## Not built yet, and where it attaches
 

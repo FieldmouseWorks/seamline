@@ -1,0 +1,40 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "regional-test",
+  "generation": "75f68886-2515-4e8d-aeb7-183827dc578c",
+  "sequence": 106,
+  "publishedAt": "2026-12-03T18:16:00Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3"
+  },
+  "source": {
+    "mode": "roster",
+    "closures": "explicit",
+    "coverage": "complete",
+    "verifiedAt": "2026-12-03T18:15:59Z"
+  },
+  "incidents": [
+    {
+      "id": "inc-place-only-1",
+      "number": "26-0442",
+      "revision": 1,
+      "openedAt": "2026-12-03T18:15:10Z",
+      "updatedAt": "2026-12-03T18:15:10Z",
+      "type": { "local": "SICK", "common": "SICK" },
+      "status": { "local": "PND", "common": ["Active"], "queue": "holding" },
+      "disciplines": ["ems"],
+      "location": {
+        "placeName": "Cedar Valley Boat Launch",
+        "detail": "West pier near parking kiosk"
+      },
+      "quality": {
+        "location": { "capture": "complete", "disclosure": "full" },
+        "units": { "capture": "complete", "disclosure": "full" }
+      }
+    }
+  ]
+}

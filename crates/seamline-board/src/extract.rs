@@ -447,8 +447,14 @@ pub fn extract_incident(eido: &Value) -> Result<BoardIncident, ExtractError> {
     }
 
     let active_unit_count = units.iter().filter(|u| !u.is_cleared).count();
+    let has_dispatches = obj
+        .get("dispatchComponent")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
 
-    // Queue bucket classification: Closed vs Holding (unassigned) vs Active.
+    // Queue bucket classification: Closed vs Holding (unassigned, never yet worked) vs Active.
+    // An open incident that already has cleared units or dispatch components was previously worked
+    // and MUST NOT regress back into Holding (docs/GAPS.md, G-22).
     let is_closed = status_common
         .iter()
         .any(|s| matches!(s.as_str(), "Closed" | "Cancelled"));
@@ -462,16 +468,21 @@ pub fn extract_incident(eido: &Value) -> Result<BoardIncident, ExtractError> {
                 | "StructureCleared"
         )
     });
+    let previously_worked = !units.is_empty() || has_dispatches;
     let bucket = if is_closed {
         QueueBucket::Closed
-    } else if active_unit_count == 0 && !has_resource_status {
+    } else if active_unit_count == 0 && !has_resource_status && !previously_worked {
         QueueBucket::Holding
     } else {
         QueueBucket::Active
     };
 
-    let status_label =
+    let mut status_label =
         primary_incident_status_label(&status_common, bucket == QueueBucket::Holding);
+    // Only display "Units Cleared" when actual cleared unit records establish clearance.
+    if !is_closed && active_unit_count == 0 && !units.is_empty() && status_label == "Active" {
+        status_label = "Active (Units Cleared)".to_owned();
+    }
 
     // Infer discipline fallback from incident type when no responding agencies/units are assigned yet (Holding calls!).
     if disciplines_set.is_empty() {
@@ -1108,5 +1119,57 @@ mod tests {
         assert_eq!(p.latitude, Some(38.5012));
         assert_eq!(p.longitude, Some(-98.2507));
         assert_eq!(p.altitude_meters, Some(392.4));
+    }
+
+    #[test]
+    fn cleared_units_on_open_incident_do_not_regress_to_holding() {
+        let eido = serde_json::json!({
+            "$id": "urn:emergency:uid:incidentid:260005:ticketscad.harlowcounty911.example",
+            "eidoVersion": "1.0",
+            "lastUpdateTimeStamp": "2026-12-03T17:59:33Z",
+            "issuingElementIdentification": "ticketscad.harlowcounty911.example",
+            "updatedByAgencyReference": { "$ref": "harlowcounty911.example" },
+            "agencyComponent": [{
+                "$id": "harlowcounty911.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:59:32Z",
+                "updatedByAgencyReference": { "$ref": "harlowcounty911.example" },
+                "agencyRoleDescriptionRegistryText": ["Dispatched"],
+                "agencyType": ["psap", "fire"],
+                "incidentOwningAgencyIndicator": true
+            }],
+            "agentComponent": [{
+                "$id": "e41@harlowcounty911.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:59:32Z",
+                "updatedByAgencyReference": { "$ref": "harlowcounty911.example" },
+                "agentRoleRegistryText": ["Responder"],
+                "agencyReference": { "$ref": "harlowcounty911.example" }
+            }],
+            "incidentComponent": {
+                "$id": "urn:emergency:uid:eidodatacomponent:260005inc:harlowcounty911.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:59:33Z",
+                "updatedByAgencyReference": { "$ref": "harlowcounty911.example" },
+                "internalIncidentId": "26-0005",
+                "incidentTypeCommonRegistryText": "FSTRU",
+                "incidentTypeInternalCode": "Structure Fire",
+                "incidentStatusCommonRegistryText": ["Active"],
+                "incidentStatusInternalText": ["Open"]
+            },
+            "emergencyResourceComponent": [{
+                "$id": "urn:emergency:uid:eidodatacomponent:260005unite41:harlowcounty911.example",
+                "lastUpdateTimeStamp": "2026-12-03T17:59:33Z",
+                "updatedByAgencyReference": { "$ref": "harlowcounty911.example" },
+                "emergencyResourceName": "E41",
+                "emergencyResourceTypeCommonRegistryText": "StructureFireEngineType1",
+                "primaryUnitStatusRegistryText": "Available",
+                "secondaryUnitStatusRegistryText": ["InService", "Cleared"],
+                "unitStatusInternal": ["clear"],
+                "agentReference": [{ "$ref": "e41@harlowcounty911.example" }]
+            }]
+        });
+
+        let projected = extract_incident(&eido).expect("extract open incident with cleared units");
+        assert_eq!(projected.bucket, QueueBucket::Active);
+        assert_eq!(projected.active_unit_count, 0);
+        assert_eq!(projected.status_label, "Active (Units Cleared)");
     }
 }

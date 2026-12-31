@@ -1,0 +1,27 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "invalid-registry-test",
+  "generation": "gen-1",
+  "sequence": 1,
+  "publishedAt": "2026-12-03T18:00:00Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3"
+  },
+  "source": { "mode": "roster", "coverage": "complete", "verifiedAt": "2026-12-03T18:00:00Z" },
+  "incidents": [
+    {
+      "id": "inc-bad-registry-code",
+      "revision": 1,
+      "openedAt": "2026-12-03T17:59:00Z",
+      "updatedAt": "2026-12-03T17:59:00Z",
+      "type": { "local": "WEIRD", "common": "NOTAREALCODE" },
+      "status": { "local": "PND", "common": ["Active"], "queue": "holding" },
+      "location": { "text": "418 N Granary St" },
+      "quality": {}
+    }
+  ]
+}

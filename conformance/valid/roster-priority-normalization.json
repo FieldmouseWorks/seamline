@@ -1,0 +1,58 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "feed": "regional-test",
+  "generation": "75f68886-2515-4e8d-aeb7-183827dc578c",
+  "sequence": 105,
+  "publishedAt": "2026-12-03T18:15:00Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3"
+  },
+  "source": {
+    "mode": "roster",
+    "closures": "explicit",
+    "coverage": "complete",
+    "verifiedAt": "2026-12-03T18:14:58Z"
+  },
+  "incidents": [
+    {
+      "id": "inc-prio-a",
+      "number": "A-100",
+      "revision": 1,
+      "openedAt": "2026-12-03T18:10:00Z",
+      "updatedAt": "2026-12-03T18:10:00Z",
+      "type": { "local": "STRF", "common": "FSTRU" },
+      "status": { "local": "PND", "common": ["Active"], "queue": "holding" },
+      "priority": { "local": "1", "common": 10 },
+      "location": { "placeName": "Riverbend Community Center" },
+      "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+    },
+    {
+      "id": "inc-prio-b",
+      "number": "B-200",
+      "revision": 1,
+      "openedAt": "2026-12-03T18:11:00Z",
+      "updatedAt": "2026-12-03T18:11:00Z",
+      "type": { "local": "SIG-F", "common": "FSTRU" },
+      "status": { "local": "HOLD", "common": ["Active"], "queue": "holding" },
+      "priority": { "local": "9", "common": 10 },
+      "location": { "placeName": "Pinecrest Industrial Park" },
+      "quality": { "units": { "capture": "complete", "disclosure": "full" } }
+    },
+    {
+      "id": "inc-prio-unranked",
+      "number": "C-300",
+      "revision": 1,
+      "openedAt": "2026-12-03T18:12:00Z",
+      "updatedAt": "2026-12-03T18:12:00Z",
+      "type": { "local": "INFO", "common": null, "unmapped": true },
+      "status": { "local": "OPEN", "queue": "unknown" },
+      "priority": { "local": "ROUTINE" },
+      "location": { "availability": "unknown" },
+      "quality": { "units": { "capture": "unknown", "disclosure": "unknown" } }
+    }
+  ]
+}

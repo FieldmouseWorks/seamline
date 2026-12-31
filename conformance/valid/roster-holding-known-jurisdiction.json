@@ -1,0 +1,83 @@
+{
+  "version": "0.1",
+  "kind": "incidents",
+  "publisher": "cad.harlowcounty911.example",
+  "agency": "harlowcounty911.example",
+  "agencies": [
+    {
+      "id": "riverbendfire.example",
+      "name": "Riverbend Fire Department",
+      "externalIds": [
+        { "system": "fdid", "value": "00123" }
+      ]
+    }
+  ],
+  "feed": "pinecrest-fire",
+  "generation": "75f68886-2515-4e8d-aeb7-183827dc578c",
+  "sequence": 101,
+  "publishedAt": "2026-12-03T17:40:05Z",
+  "registries": {
+    "incidentType": "nena:sta021.1b:3.2",
+    "incidentStatus": "nena:sta021.1b:3.3"
+  },
+  "mappingRevision": "2026-12-03.1",
+  "source": {
+    "mode": "roster",
+    "closures": "explicit",
+    "coverage": "complete",
+    "verifiedAt": "2026-12-03T17:40:04Z"
+  },
+  "incidents": [
+    {
+      "id": "inc-holding-001",
+      "number": "F2026-004417",
+      "revision": 1,
+      "openedAt": "2026-12-03T17:40:00Z",
+      "updatedAt": "2026-12-03T17:40:00Z",
+      "type": {
+        "local": "STRF",
+        "text": "STRUCTURE FIRE",
+        "common": "FSTRU"
+      },
+      "status": {
+        "local": "PND",
+        "common": ["Active"],
+        "queue": "holding"
+      },
+      "priority": {
+        "local": "P1",
+        "common": 10
+      },
+      "disciplines": ["fire", "ems"],
+      "servingAgencies": [
+        {
+          "agency": "riverbendfire.example",
+          "discipline": "fire",
+          "beat": "BOX-41",
+          "radioChannel": "FIRE-TAC-3"
+        }
+      ],
+      "radioChannel": "FIRE-TAC-3",
+      "location": {
+        "text": "418 N Granary St, Riverbend, KS",
+        "placeName": "Granary Elevator",
+        "civic": {
+          "country": "US",
+          "state": "KS",
+          "city": "Riverbend",
+          "houseNumber": "418",
+          "prefixDirection": "North",
+          "street": "Granary",
+          "streetType": "Street"
+        },
+        "crossStreets": ["East Mill Road", "North Depot Avenue"],
+        "point": { "lat": 38.5012, "lon": -98.2507, "method": "Manual" }
+      },
+      "units": [],
+      "quality": {
+        "units": { "capture": "complete", "disclosure": "full" },
+        "notes": { "capture": "complete", "disclosure": "full" }
+      }
+    }
+  ]
+}

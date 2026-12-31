@@ -1,0 +1,477 @@
+{
+  "id": "seq-09-unknown-critical-extension-rejected",
+  "description": "Tests criticalExtensions[] handling across feeds, incidents, and details: feed-level rejection, incident quarantine + supported recovery + stale unsupported revision unable to re-quarantine, and unsupported detail invalidating superseded safety and fencing replay (Core §6.3).",
+  "homeAgency": "riverbendfire.example",
+  "recipientDiscipline": "fire",
+  "staleThresholdSecs": 30,
+  "evalNow": "2026-12-03T18:40:00Z",
+  "steps": [
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-09",
+        "sequence": 1,
+        "publishedAt": "2026-12-03T18:39:40Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:39:40Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-09-ok",
+            "number": "26-0901",
+            "revision": 1,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:38:00Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-09-recovered",
+            "number": "26-0902",
+            "revision": 1,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:38:00Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "420 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          },
+          {
+            "id": "inc-seq-09-detail-crit",
+            "number": "26-0903",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:38:00Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "422 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-ok",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:39:41Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-09-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:39:35Z",
+              "expiresAt": "2026-12-03T18:50:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-recovered",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:39:41Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-09-rec-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:39:35Z",
+              "expiresAt": "2026-12-03T18:50:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-detail-crit",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:39:41Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-09-dc-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:39:35Z",
+              "expiresAt": "2026-12-03T18:50:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-09",
+        "sequence": 2,
+        "publishedAt": "2026-12-03T18:39:45Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "criticalExtensions": ["ext:future.example:mandatory-redaction-v9"],
+        "ext:future.example:mandatory-redaction-v9": { "suppressAll": true },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:39:45Z" },
+        "incidents": []
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-09",
+        "sequence": 3,
+        "publishedAt": "2026-12-03T18:39:50Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "partial", "verifiedAt": "2026-12-03T18:39:50Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-09-ok",
+            "number": "26-0901",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:39:50Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            },
+            "criticalExtensions": ["ext:future.example:safety-override-v2"],
+            "ext:future.example:safety-override-v2": { "hazard": "radiological" }
+          },
+          {
+            "id": "inc-seq-09-recovered",
+            "number": "26-0902",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:39:50Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "420 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            },
+            "criticalExtensions": ["ext:future.example:safety-override-v2"],
+            "ext:future.example:safety-override-v2": { "hazard": "radiological" }
+          }
+        ]
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-detail-crit",
+        "revision": 1,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:39:51Z",
+        "criticalExtensions": ["ext:future.example:detail-hazard-v2"],
+        "ext:future.example:detail-hazard-v2": { "override": "not_secure" },
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": []
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-detail-crit",
+        "revision": 1,
+        "detailRevision": 1,
+        "publishedAt": "2026-12-03T18:39:41Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-09-dc-1",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:39:35Z",
+              "expiresAt": "2026-12-03T18:50:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-detail-crit",
+        "revision": 1,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:39:52Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-09-dc-2-equal",
+              "sceneStatus": "reported_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "dispatcher_confirmed",
+              "scope": "Front entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:39:51Z",
+              "expiresAt": "2026-12-03T18:50:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-09",
+        "sequence": 4,
+        "publishedAt": "2026-12-03T18:39:54Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "partial", "verifiedAt": "2026-12-03T18:39:54Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-09-recovered",
+            "number": "26-0902",
+            "revision": 3,
+            "detailRevision": 2,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:39:54Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "420 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "detail",
+      "payload": {
+        "version": "0.1",
+        "kind": "incident_detail",
+        "publisher": "cad.harlowcounty911.example",
+        "feed": "regional-fire",
+        "id": "inc-seq-09-recovered",
+        "revision": 3,
+        "detailRevision": 2,
+        "publishedAt": "2026-12-03T18:39:55Z",
+        "quality": { "safety": { "capture": "complete", "disclosure": "full" } },
+        "timeline": [],
+        "safety": {
+          "reports": [
+            {
+              "id": "rep-09-rec-2",
+              "sceneStatus": "not_secure",
+              "reportedByAgency": "riverbendpd.example",
+              "source": "on_scene_command",
+              "scope": "Rear entrance",
+              "appliesTo": ["fire", "ems"],
+              "assertedAt": "2026-12-03T18:39:54Z",
+              "expiresAt": "2026-12-03T18:50:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "action": "feed",
+      "payload": {
+        "version": "0.1",
+        "kind": "incidents",
+        "publisher": "cad.harlowcounty911.example",
+        "agency": "harlowcounty911.example",
+        "feed": "regional-fire",
+        "generation": "gen-seq-09",
+        "sequence": 5,
+        "publishedAt": "2026-12-03T18:39:58Z",
+        "registries": {
+          "incidentType": "nena:sta021.1b:3.2",
+          "incidentStatus": "nena:sta021.1b:3.3"
+        },
+        "source": { "mode": "roster", "closures": "explicit", "coverage": "complete", "verifiedAt": "2026-12-03T18:39:58Z" },
+        "incidents": [
+          {
+            "id": "inc-seq-09-ok",
+            "number": "26-0901",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:39:50Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "418 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            },
+            "criticalExtensions": ["ext:future.example:safety-override-v2"],
+            "ext:future.example:safety-override-v2": { "hazard": "radiological" }
+          },
+          {
+            "id": "inc-seq-09-recovered",
+            "number": "26-0902",
+            "revision": 2,
+            "detailRevision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:39:50Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "420 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            },
+            "criticalExtensions": ["ext:future.example:safety-override-v2"],
+            "ext:future.example:safety-override-v2": { "hazard": "radiological" }
+          },
+          {
+            "id": "inc-seq-09-detail-crit",
+            "number": "26-0903",
+            "revision": 1,
+            "openedAt": "2026-12-03T18:38:00Z",
+            "updatedAt": "2026-12-03T18:38:00Z",
+            "type": { "local": "STRF", "common": "FSTRU" },
+            "status": { "local": "ONS", "common": ["Active", "ResourcesOnscene"], "queue": "working" },
+            "location": { "text": "422 N Granary St" },
+            "safetyReportAvailable": true,
+            "quality": {
+              "units": { "capture": "complete", "disclosure": "full" },
+              "safety": { "capture": "complete", "disclosure": "full" }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "criticalRejections": 6,
+    "quarantinedIncidentIds": ["inc-seq-09-ok"],
+    "notQuarantinedIncidentIds": ["inc-seq-09-recovered", "inc-seq-09-detail-crit"],
+    "safetyEvaluations": {
+      "inc-seq-09-ok": {
+        "feed": "regional-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      },
+      "inc-seq-09-recovered": {
+        "feed": "regional-fire",
+        "effectiveStatus": "not_secure",
+        "conflict": false,
+        "activeReportCount": 1
+      },
+      "inc-seq-09-detail-crit": {
+        "feed": "regional-fire",
+        "effectiveStatus": "unknown",
+        "conflict": false,
+        "activeReportCount": 0
+      }
+    }
+  }
+}
