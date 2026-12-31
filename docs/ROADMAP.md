@@ -282,10 +282,10 @@ direction and goes in Decisions first.
   explicit TLS 1.2 rejection) and the independent Python smoke verifier; zero
   Clippy or rustdoc warnings (`-D warnings`).
 - Limits: conditional `SIX -> EIDO` compiler (`seamline-six-eido`), optional
-  Scoped Bearer auth, optional `Prefer: wait` long-poll, board UI `SIX`
-  subscription, CSV/XML/SMTP sidecars, and Resgrid Core are deferred to Phase 3.
-  CAD-only operational boundary (reports, photos, and RMS archival search remain
-  out of scope).
+  Scoped Bearer auth, optional `Prefer: wait` long-poll, pluggable storage/audit
+  seams, CSV/XML/SMTP sidecars, Resgrid Core, and `seamline-board` `SIX`
+  subscription are deferred across Phases 3–5 below. CAD-only operational
+  boundary (reports, photos, and RMS archival search remain out of scope).
 
 ## Milestones
 
@@ -409,16 +409,140 @@ active and holding incidents? What is missing?
 *Not in this milestone:* any control that changes an incident, map view,
 push write commands.
 
-### Later, unordered
+## Generalized Phase Roadmap (living plan)
 
-Phase 3: conditional `SIX -> EIDO` compiler (`seamline-six-eido`, after lifting
-`pidf.rs` country/rounding prerequisites), optional Scoped Bearer + `Prefer:
-wait` long-poll, `seamline-board` consuming `SIX` v0.1 feeds alongside STA-024
-with fast Google-style operational search across live & recently closed CAD
-calls, CSV/XML/SMTP export sidecars, and Resgrid Core live proof. Requests for
-service between centers. NERIS export. Calls, persons and vehicles. A
-commercial CAD as a source. (Reports, photos, and deep archival history belong
-in RMS and stay outside CAD interop scope.)
+This is the editable multi-phase trajectory for Seamline and `SIX`. Upcoming
+phases are directional outlines, **not** locked specs — as we reach each phase,
+we adjust priorities, sharpen the design, lock an explicit cut line, implement
+deeply rather than broadly, and run a cross-model review before committing.
+
+| Phase | Focus | Status |
+|---|---|---|
+| **Phase 1** | `SIX` v0.1 protocol spec, Draft 2020-12 schemas, adversarial conformance suite | **Shipped** (`3850fa5`, 2026-12-31) |
+| **Phase 2** | `SIX` v0.1 Rust runtime (`seamline-six`), offline validator, disclosure policy, TLS 1.3 mTLS server & exchange `PUT`, CLI | **Shipped** (`f491030`, 2026-12-31) |
+| **Phase 3** | Pluggable storage/compliance/audit seams & conditional `SIX -> EIDO` gateway compiler | **Next** (scope to lock) |
+| **Phase 4** | Real-world CAD ingestion & low-friction export sidecars (CSV/XML/SMTP, TicketsCAD `SIX`, second open CAD) | **Planned** (adjustable) |
+| **Phase 5** | Modular customizable presentation layer (`seamline-board` `SIX` input, fleet tab, fast operational search, map) | **Planned** (adjustable) |
+| **Phase 6** | Bidirectional inter-agency extensions (`statusInquiry`, requests, linking) & open standards-driven CAD backend skeleton | **Horizon** (requires Rule 10 Decision) |
+
+### Transport split across the phases (why HTTP now does not block real-time later)
+
+Seamline separates its transport-agnostic read-only domain core (`seamline-six`
+without the `http` feature: typed models, 3-tier agency semantics, monotonic
+revision watermarks, disclosure policy, and safety evaluation) from the wire
+protocol used on each hop:
+
+- **Inter-PSAP / inter-CAD federation (Phases 1–4):** `SIX` v0.1 HTTPS
+  (`GET`/`ETag`/`PUT`) crosses agency firewalls and commercial CAD sidecars
+  with zero sticky connection state. Optional `Prefer: wait` long-poll
+  (`spec/http.md §3.2`, currently advertised `longPoll: false` and a Phase 3
+  candidate) targets prompt change notification without imposing an unmeasured
+  latency guarantee. On reconnect, **complete rosters** converge cleanly to
+  current inventory and removals, while **partial/observation feeds** perform
+  best-effort reconciliation without fabricating missed closures — preserving
+  explicit `stale` and `unknown` states (`spec/core.md §4`). An optional
+  incremental SSE/WebSocket stream can layer additively later with snapshot
+  fallback on gaps.
+- **Intra-agency real-time CAD consoles (Phase 6 horizon):** A live agency
+  console handling high-frequency status updates, alert pushes, and AVL ticks
+  would use either bidirectional WebSockets or unidirectional SSE paired with
+  separate command APIs over that same domain model. Today's `seamline-six`
+  core reconciles **read-only projections** (useful for initial boot and
+  read-side recovery after reconnect); write-side command acknowledgment,
+  deduplication, conflict resolution, and terminal command recovery semantics
+  are explicitly deferred to Phase 6.
+
+### Phase 1 — `SIX` v0.1 Protocol, Schemas & Conformance Suite *(Shipped)*
+
+- Delivered `spec/` (`MIT OR Apache-2.0`), 5 offline Draft 2020-12 schemas,
+  `conformance/` (10 valid, 11 invalid, 9 multi-step adversarial sequences),
+  Rust + minimal Python parity checks, and foundational workspace fixes.
+
+### Phase 2 — `SIX` v0.1 Rust Runtime, Policy & TLS 1.3 Exchange *(Shipped)*
+
+- Delivered independent validator `seamline-check::six`, `seamline-six` safe
+  Rust runtime (typed model, crash-safe atomic storage, per-recipient
+  `DisclosurePolicy`, durable observation/roster `PublisherStore`, 3-bucket
+  `ReceiverEngine` with 30m closed retention / 60m observation aging defaults,
+  explicit TLS 1.3 mTLS direct server + conditional `PUT` hosted exchange, and
+  client), conservative `seamline-map` `six` adapter, and `seamline six
+  (check | adapt | serve | push | pull)`.
+
+### Phase 3 — Pluggable Storage/Compliance Seams & NG9-1-1 EIDO Gateway *(Next — TBD)*
+
+*Goal:* make the runtime genuinely deployable inside real public-safety
+security/compliance boundaries (rather than local JSON files alone) and bridge
+`SIX` v0.1 cleanly into NENA EIDO / STA-024 networks.
+
+*Candidate scope (adjust before starting):*
+- Clean storage, retention/purge, audit-event sink, and external PKI/secret
+  trait seams in `seamline-six` so agencies or integrators can drop in
+  encrypted databases (e.g., Postgres with TDE / SQLCipher), audit pipelines,
+  and HSM-backed key material without touching protocol or reconciliation code.
+- Conditional `SIX -> EIDO` compiler (`seamline-six-eido`, after lifting
+  `seamline-eido::pidf` country/precision prerequisites) reporting exact-subset
+  vs. lossy fields explicitly (`spec/profiles/us-nena.md`).
+- Optional `spec/http.md` transport capabilities: feed-scoped Bearer tokens and
+  `Prefer: wait` long-poll.
+
+*Boundaries:* stays view-only and CAD-scoped (reports, photos, and archival RMS
+remain outside scope).
+
+### Phase 4 — Real-World CAD Ingestion & Export Sidecars *(Planned — TBD)*
+
+*Goal:* let agencies publish honest, policy-projected `SIX` feeds from existing
+CADs without needing vendor SDKs or proprietary NDAs.
+
+*Candidate scope (adjust before starting):*
+- Export sidecars watching/polling existing CAD outputs (CSV, XML, JSON, or
+  SMTP exports -> `seamline-map` -> `SIX` observation or explicit roster feeds).
+- Direct `SIX` emission from `seamline-ticketscad` alongside EIDO.
+- A second unmodified open-source external CAD integration (e.g., Resgrid Core)
+  to prove adapter portability across independent data models.
+- Mapping ergonomics for complex consolidated centers (multiple fire and law
+  agencies under one PSAP, overlapping beats/dispatch groups, and 3D
+  grade-separated jurisdictional boundaries).
+
+### Phase 5 — Modular Presentation Layer & Fast Operational Search *(Planned — TBD)*
+
+*Goal:* keep presentation decoupled from protocol/storage while providing a
+fast, agency-tailorable operational view and search experience that beats legacy
+CAD search.
+
+*Candidate scope (adjust before starting):*
+- `seamline-board` consuming `SIX` v0.1 feeds natively alongside STA-024
+  (Holding / Active / Recently Closed bands, Home Agency & Home Units filters,
+  off-incident Fleet Readiness view, attributed/expiring scene-security display
+  with no unsafe green shortcuts).
+- Fast, modern Google-style full-text and structured search across live and
+  retained CAD calls (backed by Phase 3's pluggable storage/index seam — CAD
+  call records only, never RMS).
+- Modular, configurable view presets (columns, filters, local-vs-common toggles,
+  agency groupings) so centers can tailor screens without forking the backend.
+- Optional map view honoring 2D/3D coordinates, `placeName`, uncertainty, and
+  staging locations.
+
+### Phase 6 — Coordination Extensions & Open CAD Backend Skeleton *(Horizon — TBD)*
+
+*Goal:* extend the proven read-only standards core into optional inter-PSAP
+coordination and a clean, vendor-neutral backend skeleton that agencies or open
+CAD projects can build tailored operational frontends on top of.
+
+*Candidate scope (adjust before starting):*
+- Modular `SIX` v0.2+ extensions: explicit cross-CAD incident linking,
+  attributed/expiring `statusInquiry` (e.g., scene-security confirmation
+  requests), and mutual-aid requests for service / resource sharing.
+- Clean command/event API boundary separating agency-tailored dispatch UIs and
+  workflows from the standards-driven incident/unit/jurisdiction core so
+  compliance or UI changes never force throwing away an entire CAD stack.
+- Opt-in, default-withheld restricted compartments (caller/person/vehicle data
+  under explicit access policy) and downstream reporting bridges (e.g., NERIS).
+
+*Gate:* Phase 6 capabilities require: (1) independent `SIX` v0.1
+implementations proving the read-only baseline first ([spec/README.md](../spec/README.md)),
+and (2) explicit entries in **Decisions** before implementation updating
+**Rule 10** (view-only boundary) and any affected Thesis **Non-goals**
+(replacing a CAD, CAD-to-mobile/MDT, or CAD-to-records / downstream reporting).
 
 ## Proof gate
 
@@ -461,6 +585,7 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Dual-license repository and independently authored artifacts under `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
 | 2026-12-31 | Publish **Seamline Incident Exchange (`SIX` v0.1)** (`MIT OR Apache-2.0`) under `spec/` and `conformance/`: a minimal, read-only, epistemically honest JSON/HTTPS protocol (atomic roster + detail timeline + fleet readiness + two-axis `capture × disclosure` quality + attributed/expiring scene-security reports + 3-tier agency model) with a deterministic conditional compiler to NENA EIDO 1.0 / STA-024 and dual Rust + Python conformance runners (updating Rules 2 & 4) | [spec/README.md](../spec/README.md), [conformance/README.md](../conformance/README.md) |
 | 2026-12-31 | Ship Phase 2 Rust `SIX` v0.1 runtime (`seamline-six`, `seamline-check::six`, `seamline-map/six`, `seamline six check\|adapt\|serve\|push\|pull`) with explicit TLS 1.3 mTLS, publisher-side per-recipient `DisclosurePolicy`, durable 3-bucket `ReceiverEngine` (`30m` closed retention / `60m` observation aging defaults), and conditional feed `PUT` on hosted exchange; keep CAD-only boundary (no RMS reports/photos/archival search) and defer conditional EIDO compiler, Bearer, long-poll, and board UI `SIX` integration to Phase 3 | `crates/seamline-six/`, `docs/ARCHITECTURE.md` |
+| 2026-12-31 | Supersede the earlier single-bucket Phase 3 deferral with a living 6-phase generalized roadmap: Phase 3 focuses on pluggable storage/compliance/audit/PKI seams, conditional `SIX -> EIDO` gateway compilation, and optional Bearer/`Prefer: wait`; Phase 4 covers CAD ingestion/export sidecars and second open CAD proof; Phase 5 covers modular `seamline-board` `SIX` UI + fast CAD call search; Phase 6 holds bidirectional extensions and open CAD backend seams behind the `spec/README.md` multi-implementation prerequisite and explicit Rule 10 / Non-goal Decisions | `docs/ROADMAP.md` |
 
 ## Open, and the owner's to decide
 
