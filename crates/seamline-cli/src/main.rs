@@ -2,6 +2,7 @@
 
 mod board;
 mod convey;
+mod six;
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -153,6 +154,11 @@ enum Command {
     Board {
         #[command(subcommand)]
         action: board::BoardAction,
+    },
+    /// Validate, adapt, serve, push, and pull Seamline Incident Exchange (SIX) v0.1 feeds
+    Six {
+        #[command(subcommand)]
+        action: six::SixAction,
     },
 }
 
@@ -575,6 +581,7 @@ fn run(cli: Cli) -> Result<bool> {
         Command::Ticketscad { action } => run_ticketscad(action),
         Command::Convey { action } => convey::run_convey(action),
         Command::Board { action } => board::run_board(action),
+        Command::Six { action } => six::run_six(action),
     }
 }
 

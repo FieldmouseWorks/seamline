@@ -15,8 +15,10 @@ the workspace. Direction and milestones live in
             v  (source-specific payload: webhook + REST, JSON)
       Source Adapter  ->  seamline-map (SourceIncident + Mapping v1)
             |
-            +---> SIX v0.1 Protocol (spec/ + Draft 2020-12 schemas + conformance/ runners)
-            |       [Planned: Rust SIX runtime emitter / HTTP server / CLI checker]
+            +---> SIX v0.1 Runtime (seamline-six + seamline-check::six + seamline six CLI)
+            |       policy-projected observation/roster publisher, durable receiver,
+            |       TLS 1.3 mTLS direct server & hosted exchange conditional PUT
+            |       [Planned: conditional SIX->EIDO compiler, Bearer, long-poll, board SIX input]
             |
             +---> Strict EIDO JSON (NENA-STA-021.1b — blocks unmapped common codes)
                     |
@@ -46,22 +48,24 @@ local is lost.
   files (`schemas/`), all dual-licensed `MIT OR Apache-2.0`.
 - [`conformance/`](../conformance/README.md): Positive, negative, and
   multi-step adversarial sequences verified offline by
-  `crates/seamline-check/tests/six_conformance.rs` (primary Rust Draft 2020-12
-  + semantic verifier) and `scripts/check-six-conformance.py` (minimal stdlib
-  interop smoke check).
+  `crates/seamline-check/tests/six_conformance.rs` (independent structural,
+  format, and US-registry validator), `crates/seamline-six/tests/conformance_sequences.rs`
+  (production `ReceiverEngine` reconciliation & restart-durability tests), and
+  `scripts/check-six-conformance.py` (minimal stdlib interop smoke check).
 
-### Current workspace (8 crates)
+### Current workspace (9 crates)
 
 | Crate | Owns | Depends on |
 |---|---|---|
 | `seamline-eido` | Typed EIDO profile (`model`), injective validated identifiers (`ids`), RFC 5139/5491 2D & 3D PIDF-LO writer (`pidf`), and Chapter 3 code lists (`registry`, `registry_data`). | `serde`, `time`, `thiserror` |
-| `seamline-check` | Independent raw-JSON conformance checker: NENA OpenAPI schema loader (`schema`), 28 text rules (`rules`), 35-defect self-test (`mutate`), and the offline `SIX` v0.1 Draft 2020-12 + semantic conformance suite (`tests/six_conformance.rs`). Uses **only** `seamline-eido::registry` static code lists — never `seamline-eido`'s model structs or ID builders (ROADMAP Rule 6). | `seamline-eido` (code lists only), `jsonschema`, `roxmltree`, `serde`, `serde_json`, `serde-saphyr`, `sha2`, `time` |
-| `seamline-map` | Reusable source-agnostic translation layer: versioned TOML mapping files (`mapping_version = 1`), `SourceIncident` model (`source`), and collision-checked `to_eido` adapter (`adapter`). Zero dependency on synthetic fixtures. | `seamline-eido`, `toml`, `serde`, `thiserror`, `time` |
+| `seamline-check` | Independent raw-JSON conformance checker: NENA OpenAPI schema loader (`schema`), 28 text rules (`rules`), 35-defect self-test (`mutate`), and the offline `SIX` v0.1 Draft 2020-12 + US-registry validator (`six`, `tests/six_conformance.rs`). Uses **only** `seamline-eido::registry` static code lists — never `seamline-eido`'s model structs/ID builders or `seamline-six` structs (ROADMAP Rule 6). | `seamline-eido` (code lists only), `jsonschema`, `roxmltree`, `serde`, `serde_json`, `serde-saphyr`, `sha2`, `time` |
+| `seamline-six` | `SIX` v0.1 runtime library: typed wire model (`model`), crash-safe atomic storage & process locking (`storage`), per-recipient `DisclosurePolicy` (`policy`), strict TOML config (`config`), durable observation/roster `PublisherStore` (`publisher`), durable 3-bucket `ReceiverEngine` (`receiver`), and feature-gated explicit TLS 1.3 mTLS HTTP server/exchange conditional `PUT`/client with bounded streaming gzip (`http`). | `seamline-check`, `serde`, `serde_json`, `sha2`, `hex`, `thiserror`, `time`, `toml`, `uuid` (+ optional `http`: `axum`, `flate2`, `futures-util`, `hyper`, `hyper-util`, `reqwest`, `rustls`, `rustls-pki-types`, `tokio`, `tokio-rustls`, `tower`) |
+| `seamline-map` | Reusable source-agnostic translation layer: versioned TOML mapping files (`mapping_version = 1`), `SourceIncident` model (`source`), collision-checked `to_eido` adapter (`adapter`), and optional conservative `SIX` v0.1 adapter (`six` feature). Zero dependency on synthetic fixtures. | `seamline-eido`, `toml`, `serde`, `thiserror`, `time` (+ optional `seamline-six`) |
 | `seamline-sim` | Purely synthetic multi-discipline scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_incidents`) and end-to-end schema integration tests. | `seamline-map`, `time` |
 | `seamline-ticketscad` | Real external CAD adapter for unmodified TicketsCAD v4 (`openises/TicketsCAD`): External API v1 client (`client`), constant-time `X-Webhook-Signature-V2` verifier + replay/dedup guard (`webhook`), in-memory assignment/note/user state bridge (`state`), conservative civic/datetime normalizer + `[INCOMPLETE NARRATIVE]` advisory emission (`normalize`), and Axum webhook listener (`server`). Zero dependency on `seamline-sim` or `seamline-check`. | `seamline-map`, `seamline-eido`, `axum`, `reqwest`, `tokio`, `hmac`, `sha2`, `subtle`, `hex`, `serde`, `serde_json`, `time`, `thiserror` |
-| `seamline-convey` | NENA-STA-024.1.1-2025 conveyance transport: strict wire framing & conditional validation (`protocol`), mandatory mutual TLS + replaceable test CA generator (`tls`), STA-024 section 3.14 JSONL audit logging (`audit`), incident state store + isolated non-incident `0`-root resource storage & broadcast bus (`store`), mTLS WebSocket subscribe/notify + REST Retrieval server (`server`), and mTLS subscriber/retrieval client (`client`). | `axum`, `tokio`, `tokio-rustls`, `tokio-tungstenite`, `rustls`, `rcgen`, `reqwest`, `hyper`, `hyper-util`, `x509-parser`, `uuid`, `serde`, `serde_json`, `time`, `thiserror` |
+| `seamline-convey` | NENA-STA-024.1.1-2025 conveyance transport: strict wire framing & conditional validation (`protocol`), mandatory mutual TLS + replaceable test CA generator (`tls`), STA-024 section 3.14 JSONL audit logging (`audit`), incident state store + isolated non-incident `0`-root resource storage & broadcast bus (`store`), mTLS WebSocket subscribe/notify + REST Retrieval server (`server`), and mTLS subscriber/retrieval client (`client`). | `axum` (`ws`), `tokio`, `tokio-rustls`, `tokio-tungstenite`, `rustls`, `rcgen`, `reqwest`, `hyper`, `hyper-util`, `x509-parser`, `uuid`, `serde`, `serde_json`, `time`, `thiserror` |
 | `seamline-board` | Strictly view-only multi-agency incident board: plain-English NENA common label mapper (`labels`), safe EIDO + PIDF-LO extractor with server-side HTML stripping (`extract`), per-source state + snapshot timeline + staleness tracking (`state`), supervised multi-source mTLS STA-024 subscriber & 30s pulse watchdog (`feed`), read-only Axum HTTP + SSE server (`server`), and embedded zero-CDN CAD console UI (`ui`, `board.html`). | `seamline-convey`, `seamline-check`, `seamline-eido`, `axum`, `futures-util`, `roxmltree`, `serde`, `serde_json`, `time`, `tokio`, `thiserror`, `uuid` |
-| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad (pull \| listen)`, `convey (init-ca \| serve \| publish \| subscribe \| get)`, `board (serve \| demo)`. | `seamline-board`, `seamline-check`, `seamline-convey`, `seamline-eido`, `seamline-map`, `seamline-sim`, `seamline-ticketscad`, `clap`, `anyhow`, `tokio` |
+| `seamline-cli` | Thin `seamline` binary: `sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad (pull \| listen)`, `convey (init-ca \| serve \| publish \| subscribe \| get)`, `board (serve \| demo)`, `six (check \| adapt \| serve \| push \| pull)`. | `seamline-board`, `seamline-check`, `seamline-convey`, `seamline-eido`, `seamline-map`, `seamline-sim`, `seamline-six`, `seamline-ticketscad`, `clap`, `anyhow`, `tokio` |
 
 ### M1 external source adapter boundary (shipped)
 

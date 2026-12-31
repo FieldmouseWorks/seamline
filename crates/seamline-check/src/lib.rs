@@ -19,6 +19,7 @@
 pub mod mutate;
 pub mod rules;
 pub mod schema;
+pub mod six;
 
 use std::fmt::Write as _;
 

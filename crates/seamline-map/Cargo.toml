@@ -8,8 +8,13 @@ repository.workspace = true
 publish = false
 description = "Versioned agency mapping files, source-agnostic incident model, and EIDO adapter"
 
+[features]
+default = []
+six = ["dep:seamline-six"]
+
 [dependencies]
 seamline-eido.workspace = true
+seamline-six = { workspace = true, optional = true, default-features = false }
 serde.workspace = true
 thiserror.workspace = true
 time.workspace = true

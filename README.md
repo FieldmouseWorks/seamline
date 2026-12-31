@@ -85,10 +85,11 @@ cargo run -p seamline-cli -- board demo --drop-pinecrest-after 10
 
 </details>
 
-### Run the `SIX` v0.1 conformance suite (zero external schemas required)
+### Run the `SIX` v0.1 CLI validator & conformance suite (zero external schemas required)
 
 ```bash
-cargo test --locked -p seamline-check --test six_conformance
+cargo run --locked -p seamline-cli -- six check conformance/valid/*.json
+cargo test --locked -p seamline-check -p seamline-six
 ```
 
 <details>
@@ -195,9 +196,9 @@ registry values so nothing local is lost.
   Harlow County 911 (STRF, MVAI, ONS)   ──► Mapping TOML ─┐
   Pinecrest Metro 911 (SIG-F, 10-50I)   ──► Mapping TOML ─┼─► Open Wire Formats
   TicketsCAD v4 (webhooks + REST v1)    ──► Mapping TOML ─┘       │
-                                                                  ├──► SIX v0.1 (MIT OR Apache-2.0 — spec, schemas & conformance; runtime emitter planned)
-                                                                  │      spec/core.md + spec/http.md + Draft 2020-12 schemas
-                                                                  │      conformance/ (Rust six_conformance + Python parity smoke)
+                                                                  ├──► SIX v0.1 Runtime (MIT OR Apache-2.0 — seamline-six + seamline six CLI)
+                                                                  │      seamline six check | adapt | serve | push | pull (TLS 1.3 mTLS, conditional PUT)
+                                                                  │      spec/ + Draft 2020-12 schemas + conformance/ (Rust + Python parity smoke)
                                                                   │
                                                                   ├──► NENA EIDO / STA-024 Transport & Board
                                                                   │      seamline-convey (STA-024 mTLS: WS + /IncidentData/v1)
@@ -215,13 +216,14 @@ registry values so nothing local is lost.
 | Crate | What it does |
 |---|---|
 | [`seamline-eido`](crates/seamline-eido) | Typed EIDO profile, validated identifiers, RFC 5139/5491 2D & 3D PIDF-LO writer, and all 12 Chapter 3 code lists. |
-| [`seamline-check`](crates/seamline-check) | Independent raw-JSON checker against NENA's schema and 28 rules from the standard's text (never uses `seamline-eido`'s structs or ID builders), plus a 35-defect self-test covering every rule. |
-| [`seamline-map`](crates/seamline-map) | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, and fail-closed collision-checked EIDO adapter. |
+| [`seamline-check`](crates/seamline-check) | Independent raw-JSON checker against NENA's schema + 28 rules (35-defect self-test) and embedded `SIX` v0.1 Draft 2020-12 schemas + US registries (never uses `seamline-eido`'s structs/ID builders or `seamline-six` structs). |
+| [`seamline-six`](crates/seamline-six) | `SIX` v0.1 runtime crate: typed wire model, durable crash-safe `ReceiverEngine` (3-bucket operational views), per-recipient `DisclosurePolicy`, durable `PublisherStore`, and explicit TLS 1.3 mTLS HTTP server / hosted exchange conditional `PUT` / client with bounded streaming gzip. |
+| [`seamline-map`](crates/seamline-map) | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, fail-closed collision-checked EIDO adapter, and optional conservative `SIX` v0.1 adapter (`six` feature). |
 | [`seamline-sim`](crates/seamline-sim) | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_incidents`). |
 | [`seamline-ticketscad`](crates/seamline-ticketscad) | Live adapter for unmodified TicketsCAD v4 (`X-Webhook-Signature-V2` verification, External API v1 client, state bridge, civic/datetime normalization, incomplete-narrative advisories). |
 | [`seamline-convey`](crates/seamline-convey) | NENA-STA-024.1.1-2025 mTLS conveyance: WebSocket subscribe/notify (`emergency-ent1.1`/`1.0`), Retrieval Service (`/IncidentData/v1`), local replaceable test CA, pre-parse size caps, and section 3.14 JSONL audit logging. |
 | [`seamline-board`](crates/seamline-board) | Strictly view-only multi-agency CAD console subscribing to multiple STA-024 mTLS feeds with separate Holding/Active/Closed bands, common labels + local-code reveal, server-side HTML stripping, 30s stale-feed detection, and SSE live updates. |
-| [`seamline-cli`](crates/seamline-cli) | The `seamline` binary (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`, `board`). |
+| [`seamline-cli`](crates/seamline-cli) | The `seamline` binary (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`, `board`, `six`). |
 
 ### Project documentation
 

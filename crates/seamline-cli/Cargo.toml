@@ -19,8 +19,9 @@ seamline-board.workspace = true
 seamline-check.workspace = true
 seamline-convey.workspace = true
 seamline-eido.workspace = true
-seamline-map.workspace = true
+seamline-map = { workspace = true, features = ["six"] }
 seamline-sim.workspace = true
+seamline-six.workspace = true
 seamline-ticketscad.workspace = true
 serde.workspace = true
 serde_json.workspace = true

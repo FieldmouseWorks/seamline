@@ -2,10 +2,12 @@
 
 **Status: M0 foundation, M1 live TicketsCAD v4 integration, M2 NENA-STA-024
 mTLS transport, and M3 view-only multi-agency board built and verified on
-2026-12-03; `SIX` v0.1 open inter-CAD protocol specification, Draft 2020-12
-schemas, adversarial conformance suite, and six correctness fixes landed on
-2026-12-31 (`73/73` workspace tests passing, 0 Clippy/rustdoc warnings);
-published under `FieldmouseWorks/seamline`.**
+2026-12-03; `SIX` v0.1 protocol spec, Draft 2020-12 schemas, adversarial
+conformance suite, AND the Phase 2 Rust runtime (`seamline-six`,
+`seamline-check::six`, `seamline-map` `six` feature, and `seamline six` CLI
+over explicit TLS 1.3 mTLS with conditional `PUT`) landed on 2026-12-31
+(`99/99` workspace tests passing, 0 Clippy/rustdoc warnings); published under
+`FieldmouseWorks/seamline`.**
 This page owns direction, milestones and decisions; [ARCHITECTURE.md](ARCHITECTURE.md)
 owns crate boundaries and contracts; [GAPS.md](GAPS.md) owns the standards
 gaps and the choice made in each.
@@ -25,11 +27,9 @@ What it produces, in order of importance:
 1. a minimal, free-to-adopt (`MIT OR Apache-2.0`) HTTP/JSON inter-CAD protocol
    (**Seamline Incident Exchange**, `SIX` v0.1) with Draft 2020-12 schemas and
    an adversarial conformance suite, cleanly compiling to NENA EIDO when needed;
-2. an independent EIDO checker anyone can run via `seamline check` (human or
-   JSON output for CI/RFPs), with the evidence for each rule — alongside the
-   offline `SIX` v0.1 Draft 2020-12 schema and adversarial fixture runner
-   (`cargo test -p seamline-check --test six_conformance`; standalone CLI
-   `SIX` feed checking planned);
+2. an independent EIDO and `SIX` v0.1 checker anyone can run via
+   `seamline check` and `seamline six check` (human or JSON output for CI/RFPs),
+   with the evidence for each rule;
 3. a way for an agency to state what its own codes mean, as a plain file;
 4. the list of gaps in the standards, each with a choice and its reason;
 5. a view-only shared incident board, as the demonstration that it works.
@@ -44,13 +44,14 @@ reporting), certification claims, and redistributing NENA's material.
 A **source** is whatever a CAD offers: a webhook + REST interface (shipped for
 TicketsCAD v4), synthetic scenarios (`seamline-sim`), or (planned) an existing
 export (CSV/XML/SMTP/JSON). An **adapter** reads it and, using that agency's
-**mapping file**, emits **EIDO** for NG9-1-1 gateways today and (planned)
-**Seamline Incident Exchange (`SIX` v0.1)** for lightweight HTTP/file feeds
-(currently delivered as `spec/`, Draft 2020-12 schemas, and offline
-`conformance/` runners). The **checker** judges any EIDO independently via
-`seamline check` and verifies the `SIX` v0.1 conformance suite. **Transport**
-moves feeds over mutual-TLS `NENA-STA-024` WebSockets today (and standard HTTPS
-for `SIX` v0.1 once the runtime crate lands). The **board** subscribes and shows
+**mapping file**, emits **EIDO** for NG9-1-1 gateways or policy-projected
+**Seamline Incident Exchange (`SIX` v0.1)** observation/roster feeds
+(`seamline six adapt`). The **checker** judges any EIDO via `seamline check`
+and any `SIX` v0.1 document via `seamline six check` independently of producer
+structs. **Transport** moves feeds over explicit TLS 1.3 mutual-TLS HTTPS
+(`seamline six serve | push | pull`, direct peering or hosted exchange
+conditional `PUT`) or mutual-TLS `NENA-STA-024` WebSockets (`seamline convey`).
+The **board** is a replaceable presentation layer subscribing and showing
 incidents from several sources in one normalized format. Only documented open
 wire formats (`SIX` v0.1 and NENA EIDO) cross between systems.
 
@@ -242,9 +243,49 @@ direction and goes in Decisions first.
   `python3 scripts/check-six-conformance.py` passes 10 valid / 11 invalid
   rejected / 9 sequences; `seamline demo` passes 35/35 planted defects for both
   `fire` and `overpass`; zero Clippy or rustdoc warnings (`-D warnings`).
-- Limits: no `seamline-core` Rust runtime crate (HTTP server/client/compiler)
-  or Resgrid Core live integration has been built yet; `SIX` v0.1 is currently
-  specification + schemas + conformance tests only.
+- Limits: specification + schemas + fixture tests only; runtime implementation
+  followed in Phase 2 below.
+
+**SIX v0.1 Phase 2: Rust runtime, durable receiver/publisher, disclosure policy, and TLS 1.3 HTTPS / Exchange `PUT`** (2026-12-31).
+
+- Added independent raw-JSON validator `seamline_check::six` (embedded offline
+  Draft 2020-12 schemas + RFC 3339 format assertions + US NENA/APCO registry
+  checks + explicit unverified-registry reporting; zero dependency on
+  `seamline-six` structs).
+- Added `crates/seamline-six` (`#![forbid(unsafe_code)]`): typed `SIX` v0.1
+  wire model (`model`), crash-safe atomic write + `0o600` permissions + parent
+  directory `fsync` + named `std::fs::File::lock` (`storage`), publisher-side
+  per-recipient `DisclosurePolicy` (`policy`), strict TOML config (`config`),
+  durable `PublisherStore` supporting conservative single-snapshot observations
+  and explicit complete roster batches + generation reset staging (`publisher`),
+  production `ReceiverEngine` with durable checkpoints, three independent
+  clocks (`transport`, `source.verifiedAt`, `incident.updatedAt`), detail
+  revision binding, suppressed-content scrubbing, and 3-bucket operational
+  views (`holding`, `active` with 60m aged-observation default,
+  `recently_closed` with 30m default retention) (`receiver`), and feature-gated
+  explicit TLS 1.3 mTLS HTTP server (`Direct` & `Exchange` conditional `PUT`),
+  bounded streaming `MultiGzDecoder` zip-bomb guard, RFC 9110 strong identity
+  vs. gzip `ETag` negotiation, RFC 9457 Problem Details, and `SixClient`
+  (`http`).
+- Added optional conservative `SourceIncident` + `Mapping v1` -> `SIX` v0.1
+  adapter (`seamline-map` `six` feature) and 5 CLI subcommands:
+  `seamline six (check | adapt | serve | push | pull)`.
+- Evidence: `cargo test --locked --workspace` passes **99/99** tests across all
+  9 crates (including all 21 valid/invalid fixtures in `seamline-check`, all 9
+  adversarial sequences + restart-between-every-step durability + 3-bucket
+  retention + `304` clock isolation in `seamline-six`, concurrent racing `PUT`
+  writers, server restart, generation reset + permanent zombie-writer fencing,
+  gzip-bomb rejection, direct detail binding, and revoked-certificate denial);
+  live multi-process proof (`seamline six adapt` -> `check` -> `serve` ->
+  `push --create` -> `push --if-match` -> `pull --identity`) validated with
+  external `curl --tlsv1.3` (gzip `200`, weak `If-None-Match` -> `304`,
+  explicit TLS 1.2 rejection) and the independent Python smoke verifier; zero
+  Clippy or rustdoc warnings (`-D warnings`).
+- Limits: conditional `SIX -> EIDO` compiler (`seamline-six-eido`), optional
+  Scoped Bearer auth, optional `Prefer: wait` long-poll, board UI `SIX`
+  subscription, CSV/XML/SMTP sidecars, and Resgrid Core are deferred to Phase 3.
+  CAD-only operational boundary (reports, photos, and RMS archival search remain
+  out of scope).
 
 ## Milestones
 
@@ -370,9 +411,14 @@ push write commands.
 
 ### Later, unordered
 
-`SIX` v0.1 Rust runtime crate & EIDO compiler (`seamline-core`) + CSV/XML/SMTP
-sidecar / Resgrid Core live proof. Requests for service between centers. NERIS
-export. Calls, persons and vehicles. A commercial CAD as a source.
+Phase 3: conditional `SIX -> EIDO` compiler (`seamline-six-eido`, after lifting
+`pidf.rs` country/rounding prerequisites), optional Scoped Bearer + `Prefer:
+wait` long-poll, `seamline-board` consuming `SIX` v0.1 feeds alongside STA-024
+with fast Google-style operational search across live & recently closed CAD
+calls, CSV/XML/SMTP export sidecars, and Resgrid Core live proof. Requests for
+service between centers. NERIS export. Calls, persons and vehicles. A
+commercial CAD as a source. (Reports, photos, and deep archival history belong
+in RMS and stay outside CAD interop scope.)
 
 ## Proof gate
 
@@ -414,6 +460,7 @@ This is more than an experiment when all of these hold:
 | 2026-12-03 | Separate Holding vs. Active queue bands on the M3 board, default to NENA common plain-English labels (with optional local-code reveal), flag feeds stale after 30s missed pulse while preserving last-known calls, never auto-merge across CAD IDs, and signal incomplete narratives over STA-024 via `[INCOMPLETE NARRATIVE]` advisory notes | [GAPS.md](GAPS.md), G-43–G-44 |
 | 2026-12-03 | Dual-license repository and independently authored artifacts under `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
 | 2026-12-31 | Publish **Seamline Incident Exchange (`SIX` v0.1)** (`MIT OR Apache-2.0`) under `spec/` and `conformance/`: a minimal, read-only, epistemically honest JSON/HTTPS protocol (atomic roster + detail timeline + fleet readiness + two-axis `capture × disclosure` quality + attributed/expiring scene-security reports + 3-tier agency model) with a deterministic conditional compiler to NENA EIDO 1.0 / STA-024 and dual Rust + Python conformance runners (updating Rules 2 & 4) | [spec/README.md](../spec/README.md), [conformance/README.md](../conformance/README.md) |
+| 2026-12-31 | Ship Phase 2 Rust `SIX` v0.1 runtime (`seamline-six`, `seamline-check::six`, `seamline-map/six`, `seamline six check\|adapt\|serve\|push\|pull`) with explicit TLS 1.3 mTLS, publisher-side per-recipient `DisclosurePolicy`, durable 3-bucket `ReceiverEngine` (`30m` closed retention / `60m` observation aging defaults), and conditional feed `PUT` on hosted exchange; keep CAD-only boundary (no RMS reports/photos/archival search) and defer conditional EIDO compiler, Bearer, long-poll, and board UI `SIX` integration to Phase 3 | `crates/seamline-six/`, `docs/ARCHITECTURE.md` |
 
 ## Open, and the owner's to decide
 

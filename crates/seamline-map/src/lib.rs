@@ -9,6 +9,8 @@
 
 pub mod adapter;
 pub mod mapping;
+#[cfg(feature = "six")]
+pub mod six;
 pub mod source;
 
 pub use adapter::{AdaptError, to_eido};

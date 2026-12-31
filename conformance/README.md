@@ -25,9 +25,12 @@ This directory contains independently executable positive, negative, and multi-s
 Verified by the primary Rust runner plus a minimal stdlib parity smoke check:
 
 ```bash
-# 1. Primary Rust Draft 2020-12 JSON Schema (with format assertions) + semantic sequence evaluator:
-cargo test --locked -p seamline-check --test six_conformance
+# 1. Primary Rust independent Draft 2020-12 + registry validator and production ReceiverEngine sequences:
+cargo test --locked -p seamline-check -p seamline-six
 
-# 2. Minimal zero-dependency Python 3 parity smoke check:
+# 2. Standalone CLI validator (zero external schemas required; accepts '-' for stdin):
+cargo run --locked -p seamline-cli -- six check conformance/valid/*.json --format json
+
+# 3. Minimal zero-dependency Python 3 parity smoke check:
 python3 scripts/check-six-conformance.py
 ```

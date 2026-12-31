@@ -33,7 +33,7 @@ All schemas target **JSON Schema Draft 2020-12** with `format` assertions explic
 
 ## Conformance & Verification
 
-See [conformance/README.md](../conformance/README.md) for the positive, negative, and multi-step adversarial test suite, verified by the primary Rust runner (`cargo test --locked -p seamline-check --test six_conformance`) and a minimal zero-dependency Python 3 parity smoke check (`python3 scripts/check-six-conformance.py`).
+See [conformance/README.md](../conformance/README.md) for the positive, negative, and multi-step adversarial test suite, verified by the primary Rust independent validator and production `ReceiverEngine` (`cargo test --locked -p seamline-check -p seamline-six`), the standalone CLI (`seamline six check`), and a minimal zero-dependency Python 3 parity smoke check (`python3 scripts/check-six-conformance.py`).
 
 ## Informative Future Roadmap (Deferred Beyond v0.1)
 
