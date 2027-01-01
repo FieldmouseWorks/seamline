@@ -3,7 +3,7 @@
 //!
 //! PIDF-LO was designed to say where a person or device is. An incident is
 //! neither, so two things here are choices rather than rules; docs/GAPS.md,
-//! G-09 and G-10:
+//! G-09, G-10, and G-47:
 //!
 //! - the mandatory `entity` attribute names the incident, as
 //!   `pres:<incident>@<agency>`;
@@ -12,11 +12,19 @@
 
 use std::fmt::Write as _;
 
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
 /// A civic address, in the element names of RFC 5139 (and NENA's CLDXF).
+///
+/// Per RFC 5139 §3.6, `country` is optional (e.g. a countryless `<ca:NAM>` or
+/// `<ca:LOC>` address), but when present it MUST be a two-letter uppercase
+/// ISO 3166-1 alpha-2 code (`"US"`), and a supplied `CivicAddress` MUST carry
+/// at least one meaningful non-whitespace civic element.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CivicAddress {
-    /// Two-letter uppercase ISO 3166-1 alpha-2 country code: `US`.
-    pub country: String,
+    /// Optional two-letter uppercase ISO 3166-1 alpha-2 country code: `US`.
+    pub country: Option<String>,
     /// State or province: `KS`.
     pub a1: Option<String>,
     /// County.
@@ -51,8 +59,39 @@ pub struct CivicAddress {
     pub unit: Option<String>,
 }
 
+impl CivicAddress {
+    /// Returns true if at least one civic element contains non-whitespace text.
+    pub fn has_meaningful_content(&self) -> bool {
+        let fields = [
+            self.country.as_deref(),
+            self.a1.as_deref(),
+            self.a2.as_deref(),
+            self.a3.as_deref(),
+            self.prd.as_deref(),
+            self.rd.as_deref(),
+            self.sts.as_deref(),
+            self.pod.as_deref(),
+            self.hno.as_deref(),
+            self.hns.as_deref(),
+            self.lmk.as_deref(),
+            self.loc.as_deref(),
+            self.flr.as_deref(),
+            self.nam.as_deref(),
+            self.pc.as_deref(),
+            self.bld.as_deref(),
+            self.unit.as_deref(),
+        ];
+        fields
+            .into_iter()
+            .any(|opt| opt.is_some_and(|v| !v.trim().is_empty()))
+    }
+}
+
 /// A point on the map, in WGS 84 degrees (2D `EPSG::4326`, or 3D `EPSG::4979`
-/// when `altitude_meters` is provided per RFC 5491 section 5.2.1).
+/// when WGS 84 ellipsoidal `altitude_meters` is provided per RFC 5491 §5.2.1).
+///
+/// Never populate `altitude_meters` from non-ellipsoidal vertical references
+/// (AGL or MSL); `EPSG::4979` is strictly ellipsoidal height.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GeoPoint {
     pub latitude: f64,
@@ -78,16 +117,43 @@ impl GeoPoint {
     }
 }
 
+/// Validated RFC 4119 `<gp:usage-rules>` policy embedded in PIDF-LO tuples.
+///
+/// Per RFC 4119 §2.2.2, an empty `<gp:usage-rules/>` preserves restrictive
+/// defaults (`retransmission-allowed = false`, 24-hour retention). Setting
+/// explicit values writes `<gp:retransmission-allowed>` and/or
+/// `<gp:retention-expiry>` in schema order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UsageRules {
+    pub retransmission_allowed: Option<bool>,
+    pub retention_expires: Option<OffsetDateTime>,
+}
+
+/// Optional method tokens and RFC 4119 usage rules for [`location_with_options`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PidfOptions<'a> {
+    /// Optional IANA PIDF-LO method token for the civic tuple (`None` omits `<gp:method>`).
+    pub civic_method: Option<&'a str>,
+    /// Optional IANA PIDF-LO method token for the point tuple (`None` omits `<gp:method>`).
+    pub point_method: Option<&'a str>,
+    /// RFC 4119 `<gp:usage-rules>` policy.
+    pub usage_rules: UsageRules,
+}
+
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum PidfError {
     #[error("a location needs an address, coordinates, or both")]
     Empty,
+    #[error("supplied civic address contains no meaningful non-whitespace civic elements")]
+    EmptyCivic,
     #[error("country {0:?} must be a two-letter uppercase ISO 3166-1 alpha-2 code (e.g. \"US\")")]
     InvalidCountry(String),
     #[error("latitude {0} and longitude {1} are not a point on the globe")]
     OffTheGlobe(f64, f64),
     #[error("altitude {0} is not a finite number of meters")]
     InvalidAltitude(f64),
+    #[error("invalid PIDF-LO usage rules: {0}")]
+    InvalidUsageRules(String),
 }
 
 /// Escapes text for use in XML or HTML content and attribute values.
@@ -107,9 +173,52 @@ pub fn escape(text: &str) -> String {
 }
 
 fn element(out: &mut String, name: &str, value: Option<&str>) {
-    if let Some(value) = value.filter(|v| !v.is_empty()) {
+    if let Some(value) = value.filter(|v| !v.trim().is_empty()) {
         // Writing to a String cannot fail.
         let _ = write!(out, "<ca:{name}>{}</ca:{name}>", escape(value));
+    }
+}
+
+fn write_usage_rules(out: &mut String, rules: &UsageRules) -> Result<(), PidfError> {
+    if rules.retransmission_allowed.is_none() && rules.retention_expires.is_none() {
+        out.push_str("<gp:usage-rules/>");
+        return Ok(());
+    }
+    out.push_str("<gp:usage-rules>");
+    if let Some(allowed) = rules.retransmission_allowed {
+        let _ = write!(
+            out,
+            "<gp:retransmission-allowed>{}</gp:retransmission-allowed>",
+            if allowed { "true" } else { "false" }
+        );
+    }
+    if let Some(expires) = rules.retention_expires {
+        let formatted = expires
+            .format(&Rfc3339)
+            .map_err(|e| PidfError::InvalidUsageRules(e.to_string()))?;
+        let _ = write!(
+            out,
+            "<gp:retention-expiry>{}</gp:retention-expiry>",
+            escape(&formatted)
+        );
+    }
+    out.push_str("</gp:usage-rules>");
+    Ok(())
+}
+
+fn write_optional_method(out: &mut String, method: Option<&str>) {
+    if let Some(m) = method.map(str::trim).filter(|m| !m.is_empty()) {
+        let _ = write!(out, "<gp:method>{}</gp:method>", escape(m));
+    }
+}
+
+/// Formats a finite `f64` using Rust's exact shortest round-trippable decimal
+/// representation (`xsd:double`-compatible), normalizing `-0.0` to `"0"`.
+fn format_finite_f64(value: f64) -> String {
+    if value == 0.0 {
+        "0".to_owned()
+    } else {
+        value.to_string()
     }
 }
 
@@ -135,6 +244,27 @@ pub fn location_with_methods(
     point: Option<GeoPoint>,
     point_method: &str,
 ) -> Result<String, PidfError> {
+    location_with_options(
+        entity,
+        civic,
+        point,
+        &PidfOptions {
+            civic_method: Some(civic_method),
+            point_method: Some(point_method),
+            usage_rules: UsageRules::default(),
+        },
+    )
+}
+
+/// A PIDF-LO document for one place with optional country, round-trippable
+/// finite coordinate precision, optional `<gp:method>` elements, and explicit
+/// RFC 4119 `<gp:usage-rules>` support.
+pub fn location_with_options(
+    entity: &str,
+    civic: Option<&CivicAddress>,
+    point: Option<GeoPoint>,
+    options: &PidfOptions<'_>,
+) -> Result<String, PidfError> {
     if civic.is_none() && point.is_none() {
         return Err(PidfError::Empty);
     }
@@ -150,21 +280,24 @@ pub fn location_with_methods(
         ),
         escape(entity)
     );
-    let civic_method = escape(civic_method);
-    let point_method = escape(point_method);
 
     if let Some(civic) = civic {
-        let valid_country =
-            civic.country.len() == 2 && civic.country.bytes().all(|b| b.is_ascii_uppercase());
-        if !valid_country {
-            return Err(PidfError::InvalidCountry(civic.country.clone()));
+        if let Some(country) = &civic.country {
+            let valid_country =
+                country.len() == 2 && country.bytes().all(|b| b.is_ascii_uppercase());
+            if !valid_country {
+                return Err(PidfError::InvalidCountry(country.clone()));
+            }
+        }
+        if !civic.has_meaningful_content() {
+            return Err(PidfError::EmptyCivic);
         }
         out.push_str(
             r#"<tuple id="civic"><status><gp:geopriv><gp:location-info><ca:civicAddress>"#,
         );
         // The order the RFC 5139 schema fixes: country, A1-A6, PRM, PRD, RD, STS,
         // POD, ..., HNO, HNS, LMK, LOC, FLR, NAM, PC, BLD, UNIT.
-        element(&mut out, "country", Some(&civic.country));
+        element(&mut out, "country", civic.country.as_deref());
         element(&mut out, "A1", civic.a1.as_deref());
         element(&mut out, "A2", civic.a2.as_deref());
         element(&mut out, "A3", civic.a3.as_deref());
@@ -181,10 +314,10 @@ pub fn location_with_methods(
         element(&mut out, "PC", civic.pc.as_deref());
         element(&mut out, "BLD", civic.bld.as_deref());
         element(&mut out, "UNIT", civic.unit.as_deref());
-        let _ = write!(
-            out,
-            "</ca:civicAddress></gp:location-info><gp:usage-rules/><gp:method>{civic_method}</gp:method></gp:geopriv></status></tuple>"
-        );
+        out.push_str("</ca:civicAddress></gp:location-info>");
+        write_usage_rules(&mut out, &options.usage_rules)?;
+        write_optional_method(&mut out, options.civic_method);
+        out.push_str("</gp:geopriv></status></tuple>");
     }
 
     if let Some(point) = point {
@@ -195,19 +328,22 @@ pub fn location_with_methods(
         if !on_globe {
             return Err(PidfError::OffTheGlobe(point.latitude, point.longitude));
         }
+        let lat_s = format_finite_f64(point.latitude);
+        let lon_s = format_finite_f64(point.longitude);
         match point.altitude_meters {
             Some(alt) => {
                 if !alt.is_finite() {
                     return Err(PidfError::InvalidAltitude(alt));
                 }
+                let alt_s = format_finite_f64(alt);
                 let _ = write!(
                     out,
                     concat!(
                         r#"<tuple id="point"><status><gp:geopriv><gp:location-info>"#,
-                        r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4979"><gml:pos>{:.6} {:.6} {:.2}</gml:pos></gml:Point>"#,
-                        r#"</gp:location-info><gp:usage-rules/><gp:method>{}</gp:method></gp:geopriv></status></tuple>"#
+                        r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4979"><gml:pos>{} {} {}</gml:pos></gml:Point>"#,
+                        r#"</gp:location-info>"#
                     ),
-                    point.latitude, point.longitude, alt, point_method
+                    lat_s, lon_s, alt_s
                 );
             }
             None => {
@@ -215,13 +351,16 @@ pub fn location_with_methods(
                     out,
                     concat!(
                         r#"<tuple id="point"><status><gp:geopriv><gp:location-info>"#,
-                        r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>{:.6} {:.6}</gml:pos></gml:Point>"#,
-                        r#"</gp:location-info><gp:usage-rules/><gp:method>{}</gp:method></gp:geopriv></status></tuple>"#
+                        r#"<gml:Point srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>{} {}</gml:pos></gml:Point>"#,
+                        r#"</gp:location-info>"#
                     ),
-                    point.latitude, point.longitude, point_method
+                    lat_s, lon_s
                 );
             }
         }
+        write_usage_rules(&mut out, &options.usage_rules)?;
+        write_optional_method(&mut out, options.point_method);
+        out.push_str("</gp:geopriv></status></tuple>");
     }
 
     out.push_str("</presence>");
@@ -231,10 +370,11 @@ pub fn location_with_methods(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use time::macros::datetime;
 
     fn address() -> CivicAddress {
         CivicAddress {
-            country: "US".to_owned(),
+            country: Some("US".to_owned()),
             a1: Some("KS".to_owned()),
             a3: Some("Riverbend".to_owned()),
             rd: Some("Granary".to_owned()),
@@ -255,7 +395,7 @@ mod tests {
         )?;
         assert_eq!(xml.matches("<tuple ").count(), 2);
         assert!(xml.contains("<ca:HNO>418</ca:HNO>"));
-        assert!(xml.contains("<gml:pos>38.500000 -98.250000</gml:pos>"));
+        assert!(xml.contains("<gml:pos>38.5 -98.25</gml:pos>"));
         assert!(xml.contains("Feed &amp; Grain"), "text is escaped");
         let rd = xml.find("<ca:RD>").ok_or(PidfError::Empty)?;
         let hno = xml.find("<ca:HNO>").ok_or(PidfError::Empty)?;
@@ -264,7 +404,47 @@ mod tests {
     }
 
     #[test]
-    fn nothing_to_say_is_an_error() {
+    fn countryless_civic_high_precision_optional_method_and_usage_rules() -> Result<(), PidfError> {
+        let countryless = CivicAddress {
+            nam: Some("Riverbend Mill".to_owned()),
+            loc: Some("North loading dock".to_owned()),
+            ..CivicAddress::default()
+        };
+        let lat = 38.12345678901234_f64;
+        let lon = -98.98765432109876_f64;
+        let alt = 412.34567_f64;
+        let xml = location_with_options(
+            "pres:x@y.example",
+            Some(&countryless),
+            Some(GeoPoint::new_3d(lat, lon, alt)),
+            &PidfOptions {
+                civic_method: None,
+                point_method: None,
+                usage_rules: UsageRules {
+                    retransmission_allowed: Some(false),
+                    retention_expires: Some(datetime!(2026-12-04 18:00:00 UTC)),
+                },
+            },
+        )?;
+        assert!(!xml.contains("<ca:country>"));
+        assert!(xml.contains("<ca:NAM>Riverbend Mill</ca:NAM>"));
+        assert!(xml.contains("<ca:LOC>North loading dock</ca:LOC>"));
+        assert!(!xml.contains("<gp:method>"));
+        assert!(xml.contains("<gp:retransmission-allowed>false</gp:retransmission-allowed>"));
+        assert!(xml.contains("<gp:retention-expiry>2026-12-04T18:00:00Z</gp:retention-expiry>"));
+        // Verify exact f64 round-trip precision in <gml:pos>.
+        let pos_start = xml.find("<gml:pos>").expect("pos") + "<gml:pos>".len();
+        let pos_end = xml.find("</gml:pos>").expect("pos end");
+        let nums: Vec<f64> = xml[pos_start..pos_end]
+            .split_whitespace()
+            .map(|s| s.parse::<f64>().expect("f64"))
+            .collect();
+        assert_eq!(nums, vec![lat, lon, alt]);
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_to_say_empty_civic_and_bad_country_are_errors() {
         assert_eq!(
             location("pres:x@y.example", "Manual", None, None),
             Err(PidfError::Empty)
@@ -274,10 +454,30 @@ mod tests {
         let bad_alt = GeoPoint::new_3d(38.5, -98.25, f64::NAN);
         assert!(location("pres:x@y.example", "Manual", None, Some(bad_alt)).is_err());
         let bad_country = CivicAddress {
-            country: "USA".to_owned(),
+            country: Some("USA".to_owned()),
             ..CivicAddress::default()
         };
         assert!(location("pres:x@y.example", "Manual", Some(&bad_country), None).is_err());
+        let empty_country = CivicAddress {
+            country: Some(String::new()),
+            nam: Some("Mill".to_owned()),
+            ..CivicAddress::default()
+        };
+        assert!(location("pres:x@y.example", "Manual", Some(&empty_country), None).is_err());
+        // Empty civic address MUST fail even when a valid point is also provided.
+        let empty_civic = CivicAddress {
+            nam: Some("   ".to_owned()),
+            ..CivicAddress::default()
+        };
+        assert_eq!(
+            location(
+                "pres:x@y.example",
+                "Manual",
+                Some(&empty_civic),
+                Some(GeoPoint::new_2d(38.5, -98.25))
+            ),
+            Err(PidfError::EmptyCivic)
+        );
     }
 
     #[test]
@@ -309,7 +509,7 @@ mod tests {
             hno < hns && hns < lmk && lmk < loc && loc < flr && flr < pc && pc < bld && bld < unit
         );
         assert!(xml.contains("EPSG::4979"));
-        assert!(xml.contains("<gml:pos>38.500000 -98.250000 412.50</gml:pos>"));
+        assert!(xml.contains("<gml:pos>38.5 -98.25 412.5</gml:pos>"));
         assert!(xml.contains("<gp:method>Manual</gp:method>"));
         assert!(xml.contains("<gp:method>GPS</gp:method>"));
         Ok(())

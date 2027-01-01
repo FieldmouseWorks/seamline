@@ -630,6 +630,36 @@ fix over-specific incident mappings (`"Vehicle Crash"` → `"MVA"` rather than
 `"MVAINJY"`), and separate Structural, Registry, and human-reviewed Mapping
 validity in `SIX` v0.1 ([spec/core.md](../spec/core.md#62-three-layer-validation)).
 
+<a id="g-46"></a>
+**G-46. Mandatory `SIX` v0.1 operational fields, lossy `AgentId` normalization, and required EIDO secondary unit status.**
+Every valid `SIX` v0.1 incident requires `revision`, `status.queue`, and
+`quality` — none of which exist natively in NENA-STA-021.1b — so whole-document
+`SIX → EIDO` exports cannot honestly claim lossless `Exact` fidelity. In
+addition, `AgentId::from_local` collapses case and punctuation (`"E 41"`,
+`"e-41"`, `"E/41"` all collide to `e-41`), and EIDO requires nonempty
+`EIDO-SecondaryUnitStatus-Common` (STA-021 §3.10; checker rule `S5`) on every
+exported `emergencyResourceComponent`.
+*Choice:* separate whole-document `fidelity` (`Exact | Projected | Blocked`)
+from `subsetExact: bool` in [spec/profiles/us-nena.md](../spec/profiles/us-nena.md)
+and `seamline-six-eido`; add an injective `AgentId::unit_role` constructor
+(`unit-role-<hex>`) for default `G-08` unit-level role agents (with an optional
+`require_crew_agents` strict block); and return `Blocked` (`MISSING_SECONDARY_UNIT_STATUS`)
+whenever any authorized exported assignment lacks a mapped secondary unit status
+rather than fabricating one or silently dropping the unit.
+
+<a id="g-47"></a>
+**G-47. PIDF-LO country optionality, coordinate precision, optional method, and `<gp:usage-rules>` defaults.**
+RFC 5139 allows countryless civic addresses (for example `<ca:NAM>` or
+`<ca:LOC>` alone), RFC 5491 3D `EPSG::4979` requires WGS 84 ellipsoidal height
+(never AGL or MSL), RFC 4119 §2.2.2 treats an empty `<gp:usage-rules/>` as
+restrictive (`retransmission-allowed = no`), and fixed-decimal `{:.6}` / `{:.2}`
+formatting truncates high-precision coordinates during `SIX → EIDO` round trips.
+*Choice:* make `CivicAddress.country` optional in `seamline-eido::pidf` (still
+rejecting malformed supplied codes and empty civic addresses), preserve
+round-trip-safe finite float formatting, omit `<gp:method>` when unknown rather
+than fabricating `Manual`/`GPS`, refuse to emit non-ellipsoidal `verticalRef`
+values as `EPSG::4979` height, and support explicit `<gp:usage-rules>` inputs.
+
 ## Not built yet, and where it attaches
 
 <a id="g-18"></a>

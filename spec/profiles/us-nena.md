@@ -37,34 +37,39 @@ A universal lossless `Core → EIDO` conversion is impossible if Core honestly s
 
 ```text
 compile(
-    coreIncident,
+    authorizedIncident,
     agencyProfile,
-    identityLedger,
-    registrySet,
-    releasePolicy
+    identitySnapshot,
+    registrySet
 ) -> {
     eido?: EidoV1_0,
     fidelity: "exact" | "projected" | "blocked",
+    subsetExact: boolean,
     diagnostics: Diagnostic[]
 }
 ```
 
 ### 2.1 Compiler Contracts
 
-1. **Determinism:** Identical inputs and identity ledger MUST emit byte-identical component `$id`s and EIDO structure. Never derive component URNs by lossy punctuation stripping that can collide distinct local IDs (`A-123` vs `A1-23`).
-2. **No Invented Operational Facts:** If required EIDO fields are missing (for example, `type.common` is `null` because a local code is unmapped), return `fidelity: "blocked"` with actionable diagnostics rather than guessing a common code.
-3. **Enumerated Round-Trip Subset:** Because `SIX` Core carries operational fields EIDO cannot natively represent (`queue`, `revision`, `detailRevision`, `quality`, `dispositions[].agency`, `safety.reports[]`, `unitHistory`) and EIDO carries graph metadata Core omits (`$ref` component IDs, call/agent directories, RFC 4119 usage rules), gateways MUST NOT claim unrestricted `project(compile(x)) == x` equality. Instead, on the **EIDO-exportable subset** (mapped common codes, structured civic/point location, explicit timestamps, agency profile with valid DNS IDs), gateways MUST preserve equality across the explicitly enumerated intersection:
+1. **Determinism:** Identical inputs and identity snapshot MUST emit byte-identical component `$id`s and EIDO structure. Never derive component URNs or agent IDs by lossy punctuation stripping that can collide distinct local IDs (`A-123` vs `A1-23`, `E 41` vs `e-41` vs `E/41`).
+2. **No Invented Operational Facts:** If required EIDO fields are missing (for example, `type.common` is `null` because a local code is unmapped, or an exported unit omits required `status.secondary` tokens per NENA-STA-021 §3.10), return `fidelity: "blocked"`, `subsetExact: false`, and `eido: null` with actionable diagnostics rather than guessing a common code or silently dropping the unit.
+3. **Whole-Document Fidelity vs. Enumerated Subset Equality:** Because every valid `SIX` v0.1 incident requires operational fields EIDO cannot natively represent (`status.queue`, `revision`, `quality`) and may also carry `detailRevision`, `dispositions[].agency`, `safety.reports[]`, and `unitHistory`, gateways MUST NOT claim unrestricted `project(compile(x)) == x` equality and MUST NOT artificially award whole-document `fidelity: "exact"` to a full v0.1 incident. Instead, gateways report:
+   - `fidelity: "exact"` (with `subsetExact: true`) ONLY when every authorized input fact survives with zero lossy fields or synthetic projections;
+   - `fidelity: "projected"` with `subsetExact: true` when every field in the **enumerated EIDO-exportable intersection** survives lossless round-trip while losses outside that intersection are explicitly diagnosed;
+   - `fidelity: "projected"` with `subsetExact: false` when a valid EIDO is produced but a diagnosed limitation also affects an enumerated field (for example, coordinate uncertainty or non-ellipsoidal vertical reference);
+   - `fidelity: "blocked"` (with `subsetExact: false`, no EIDO output) when prerequisites fail.
+
+   The explicitly enumerated intersection comprises:
    - `trackingId`, `number`
    - `type.{local, text, common}`
    - `status.{local, common}`
    - `priority.{local, common}`
    - structured `location.{civic, point, placeName}`
    - `units[].{callsign, kind, status}`
-   - plain-text `remark` bodies (HTML-escaped on compile, stripped on project)
+   - plain-text `remark` bodies (HTML-escaped on compile, decoded on project)
    - `dispositions[].{local, common}`
-
-   All other Core fields (`queue`, `revision`, `detailRevision`, `quality`, `dispositions[].agency`, `safety.reports[]`, `unitHistory`) are explicitly **lossy** across EIDO round-trips and MUST be reported as `fidelity: "projected"` when present.
-4. **Native EIDO Preservation:** When ingesting from an EIDO-native peer (such as a commercial CAD speaking STA-024), the gateway retains the authoritative native EIDO (serving it at `GET /six/v1/feeds/{feed}/incidents/{id}/eido` where policy allows) and projects Core JSON for lightweight consumers — never promising an arbitrary `EIDO → Core → EIDO` round trip.
+4. **Unit Role Agents (`G-08`):** Because EIDO requires an `agentComponent` reference per `emergencyResourceComponent` while `SIX` unit assignments do not carry individual crew records, gateways MAY emit one explicitly designated unit-level role agent (using an injective agency-scoped ID with no fabricated person name, reported as `fidelity: "projected"` with a `UNIT_ROLE_AGENT` diagnostic) unless strict policy (`require_crew_agents`) blocks uncrewed unit export.
+5. **Native EIDO Preservation:** When ingesting from an EIDO-native peer (such as a commercial CAD speaking STA-024), the gateway retains the authoritative native EIDO (serving it at `GET /six/v1/feeds/{feed}/incidents/{id}/eido` where policy allows) and projects Core JSON for lightweight consumers — never promising an arbitrary `EIDO → Core → EIDO` round trip.
 
 ### 2.2 Field Crosswalk Highlights
 

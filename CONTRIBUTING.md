@@ -132,19 +132,22 @@ Scoped starter and medium tasks looking for help right now:
 ### Setup & verification commands
 
 ```bash
-# 0. Run offline SIX v0.1 validation, runtime, and conformance (no fetched NENA schemas required)
-cargo test --locked -p seamline-check -p seamline-six
+# 0. Run offline SIX v0.1 validation, runtime (with and without HTTP), and SQLite parity (no fetched NENA schemas required)
+cargo test --locked -p seamline-six --no-default-features
+cargo test --locked -p seamline-check -p seamline-six -p seamline-six-sqlite
 cargo run --locked -p seamline-cli -- six check conformance/valid/*.json
 
 # 1. Fetch NENA's pinned OpenAPI schemas (into git-ignored vendor-nena/)
 scripts/fetch-nena-schema.sh --with-sample
 
-# 2. Run the full test suite (all 9 crates)
+# 2. Run the full test suite (all 11 crates, default and --all-features including the dual-backend acceptance test)
 cargo test --locked --workspace
+cargo test --locked --workspace --all-features
 
 # 3. Verify formatting, Clippy lints, and rustdoc
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked -p seamline-cli --features sqlite --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 
 # 4. Run end-to-end scenarios + 35-defect checker self-test

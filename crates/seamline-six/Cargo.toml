@@ -55,5 +55,9 @@ tempfile = "3"
 name = "http_exchange_and_direct"
 required-features = ["http"]
 
+[[test]]
+name = "audit_pki_reload"
+required-features = ["http"]
+
 [lints]
 workspace = true

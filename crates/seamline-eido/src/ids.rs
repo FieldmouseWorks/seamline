@@ -168,6 +168,26 @@ impl Unique {
         Self::new(encoded)
     }
 
+    /// Strictly injective ASCII-alphanumeric encoding of arbitrary bytes under
+    /// an ASCII-alphanumeric `prefix` (e.g. `"res"`, `"disp"`, `"loc"`, `"note"`),
+    /// using lowercase hexadecimal so even punctuation-only or non-ASCII local
+    /// identifiers never collide and never fail `Unique::new`.
+    pub fn from_bytes_hex(prefix: &str, bytes: &[u8]) -> Result<Self, IdError> {
+        if prefix.is_empty()
+            || !prefix.bytes().all(|b| b.is_ascii_alphanumeric())
+            || bytes.is_empty()
+        {
+            return Err(IdError::Unique(prefix.to_owned()));
+        }
+        let mut encoded = String::with_capacity(prefix.len() + bytes.len() * 2);
+        encoded.push_str(prefix);
+        for &b in bytes {
+            use std::fmt::Write as _;
+            let _ = write!(encoded, "{b:02x}");
+        }
+        Self::new(encoded)
+    }
+
     /// This value followed by `suffix`, which must itself be letters and digits.
     pub fn with_suffix(&self, suffix: &str) -> Result<Self, IdError> {
         Self::new(format!("{}{suffix}", self.0))
@@ -223,6 +243,24 @@ impl AgentId {
             return Err(IdError::LocalPart(text.to_owned()));
         }
         Self::new(trimmed, agency)
+    }
+
+    /// Injective unit-level role agent constructor (`docs/GAPS.md`, G-08 & G-46).
+    ///
+    /// Uses the reserved `unit-role-` prefix followed by lowercase hexadecimal
+    /// encoding of the exact authorized unit identity bytes so distinct local
+    /// unit IDs such as `"E 41"`, `"e-41"`, and `"E/41"` can NEVER collide.
+    pub fn unit_role(raw_unit_id: &str, agency: &AgencyId) -> Result<Self, IdError> {
+        if raw_unit_id.is_empty() {
+            return Err(IdError::LocalPart(raw_unit_id.to_owned()));
+        }
+        let mut local = String::with_capacity("unit-role-".len() + raw_unit_id.len() * 2);
+        local.push_str("unit-role-");
+        for &b in raw_unit_id.as_bytes() {
+            use std::fmt::Write as _;
+            let _ = write!(local, "{b:02x}");
+        }
+        Self::new(&local, agency)
     }
 
     pub fn local(&self) -> &str {
@@ -296,6 +334,25 @@ mod tests {
             "rfd-e41@riverbendfire.example"
         );
         assert!(AgentId::from_local("   ", &agency).is_err());
+
+        // `AgentId::from_local` is lossy across case/punctuation, whereas
+        // `AgentId::unit_role` is strictly injective across all inputs.
+        assert_eq!(
+            AgentId::from_local("E 41", &agency)?,
+            AgentId::from_local("e-41", &agency)?
+        );
+        assert_eq!(
+            AgentId::from_local("e-41", &agency)?,
+            AgentId::from_local("E/41", &agency)?
+        );
+        let r1 = AgentId::unit_role("E 41", &agency)?;
+        let r2 = AgentId::unit_role("e-41", &agency)?;
+        let r3 = AgentId::unit_role("E/41", &agency)?;
+        assert_ne!(r1, r2);
+        assert_ne!(r2, r3);
+        assert_ne!(r1, r3);
+        assert!(r1.local().starts_with("unit-role-"));
+        assert!(AgentId::unit_role("", &agency).is_err());
         Ok(())
     }
 

@@ -108,7 +108,7 @@ fn register_id(used: &mut BTreeSet<String>, id: String) -> Result<String, AdaptE
 
 fn to_civic(country: &str, address: &SourceAddress) -> CivicAddress {
     CivicAddress {
-        country: country.to_owned(),
+        country: Some(country.to_owned()),
         a1: Some(address.state.clone()),
         a2: address.county.clone(),
         a3: Some(address.city.clone()),

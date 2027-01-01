@@ -211,6 +211,81 @@ fn parse_qvalue(raw: &str) -> Option<u16> {
     Some(scaled)
 }
 
+/// Parses RFC 7240 `Prefer: wait=<seconds>` header values across repeated
+/// `Prefer` headers.
+///
+/// Per RFC 7240 §2, if `wait` appears more than once only the FIRST occurrence
+/// is considered. Returns `Some(secs)` only for a strictly positive integer
+/// wait preference (`secs >= 1`); malformed, zero, or absent preferences return
+/// `None` so servers fall back cleanly to ordinary conditional responses.
+pub fn parse_prefer_wait(headers: &HeaderMap) -> Option<u64> {
+    let prefer_name = HeaderName::from_static("prefer");
+
+    for hv in headers.get_all(&prefer_name) {
+        let Ok(raw) = hv.to_str() else {
+            continue;
+        };
+        for token in split_outside_quotes(raw, ',') {
+            let token = token.trim();
+            if token.is_empty() {
+                continue;
+            }
+            // Preference syntax: token [ "=" word ] *( OWS ";" OWS parameter )
+            let head = split_outside_quotes(token, ';').next().unwrap_or("").trim();
+            let Some((name, val)) = head.split_once('=') else {
+                continue;
+            };
+            if name.trim().eq_ignore_ascii_case("wait") {
+                let trimmed = val.trim();
+                let unquoted = trimmed
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .unwrap_or(trimmed);
+                if !unquoted.is_empty()
+                    && unquoted.bytes().all(|b| b.is_ascii_digit())
+                    && let Ok(secs) = unquoted.parse::<u64>()
+                    && secs > 0
+                {
+                    return Some(secs);
+                }
+                // First `wait` token was invalid or zero -> ignore per RFC 7240 §2.
+                return None;
+            }
+        }
+    }
+    None
+}
+
+fn split_outside_quotes(input: &str, delim: char) -> impl Iterator<Item = &str> {
+    let bytes = input.as_bytes();
+    let delim_b = delim as u8;
+    let mut start = 0usize;
+    let mut idx = 0usize;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    let mut parts = Vec::new();
+    while idx < bytes.len() {
+        let b = bytes[idx];
+        if in_quotes {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_quotes = false;
+            }
+        } else if b == b'"' {
+            in_quotes = true;
+        } else if b == delim_b {
+            parts.push(&input[start..idx]);
+            start = idx + 1;
+        }
+        idx += 1;
+    }
+    parts.push(&input[start..]);
+    parts.into_iter()
+}
+
 /// Parses one or more RFC 9110 `If-None-Match` or `If-Match` headers into an
 /// [`EntityTagCondition`], properly handling commas inside quoted tags and weak
 /// (`W/"..."`) prefixes. Returns `Ok(None)` if the header is absent.
@@ -509,5 +584,22 @@ mod tests {
         let mut h4 = HeaderMap::new();
         h4.insert(IF_MATCH, HeaderValue::from_static("*, \"abc\""));
         assert!(parse_etag_list(&h4, &IF_MATCH).is_err());
+
+        // RFC 7240 Prefer: wait parsing
+        let prefer = HeaderName::from_static("prefer");
+        let mut h5 = HeaderMap::new();
+        h5.append(
+            &prefer,
+            HeaderValue::from_static("respond-async, wait=25; foo=bar, wait=5"),
+        );
+        assert_eq!(parse_prefer_wait(&h5), Some(25));
+
+        let mut h6 = HeaderMap::new();
+        h6.append(&prefer, HeaderValue::from_static("wait=0, wait=15"));
+        assert_eq!(parse_prefer_wait(&h6), None);
+
+        let mut h7 = HeaderMap::new();
+        h7.append(&prefer, HeaderValue::from_static("wait=\"12\""));
+        assert_eq!(parse_prefer_wait(&h7), Some(12));
     }
 }

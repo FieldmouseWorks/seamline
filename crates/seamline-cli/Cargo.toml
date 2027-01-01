@@ -12,6 +12,10 @@ description = "Command-line tool: simulate a CAD feed, convert it to EIDO, and c
 name = "seamline"
 path = "src/main.rs"
 
+[features]
+default = []
+sqlite = ["dep:seamline-six-sqlite"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
@@ -21,12 +25,23 @@ seamline-convey.workspace = true
 seamline-eido.workspace = true
 seamline-map = { workspace = true, features = ["six"] }
 seamline-sim.workspace = true
-seamline-six.workspace = true
+seamline-six = { workspace = true, features = ["http"] }
+seamline-six-eido.workspace = true
+seamline-six-sqlite = { workspace = true, optional = true }
 seamline-ticketscad.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
 tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tempfile = "3"
+
+[[test]]
+name = "phase3_acceptance"
+required-features = ["sqlite"]
 
 [lints]
 workspace = true

@@ -162,7 +162,7 @@ cargo test --workspace
 
 Building an end-to-end implementation against an unmodified external CAD
 (`openises/TicketsCAD` v4) and all 86 pages of `NENA-STA-024.1.1-2025` produced
-**45 documented gaps, ambiguities, CAD mismatches, and implementation choices**
+**47 documented gaps, ambiguities, CAD mismatches, and implementation choices**
 in [docs/GAPS.md](docs/GAPS.md). A few concrete findings:
 
 | Finding | Evidence / Impact | Gap ID |
@@ -197,7 +197,10 @@ registry values so nothing local is lost.
   Pinecrest Metro 911 (SIG-F, 10-50I)   ──► Mapping TOML ─┼─► Open Wire Formats
   TicketsCAD v4 (webhooks + REST v1)    ──► Mapping TOML ─┘       │
                                                                   ├──► SIX v0.1 Runtime (MIT OR Apache-2.0 — seamline-six + seamline six CLI)
-                                                                  │      seamline six check | adapt | serve | push | pull (TLS 1.3 mTLS, conditional PUT)
+                                                                  │      seamline six check | adapt | serve | push | pull | eido | retention
+                                                                  │      pluggable storage (FsStore / opt-in seamline-six-sqlite), transactional AuditOutbox,
+                                                                  │      TLS 1.3 mTLS + live PKI reload, conditional PUT, Exchange Prefer: wait,
+                                                                  │      conditional SIX -> EIDO compiler (seamline-six-eido + optional Direct /eido)
                                                                   │      spec/ + Draft 2020-12 schemas + conformance/ (Rust + Python parity smoke)
                                                                   │
                                                                   ├──► NENA EIDO / STA-024 Transport & Board
@@ -215,22 +218,24 @@ registry values so nothing local is lost.
 
 | Crate | What it does |
 |---|---|
-| [`seamline-eido`](crates/seamline-eido) | Typed EIDO profile, validated identifiers, RFC 5139/5491 2D & 3D PIDF-LO writer, and all 12 Chapter 3 code lists. |
+| [`seamline-eido`](crates/seamline-eido) | Typed EIDO profile, validated injective identifiers (`unit-role-<hex>`), RFC 5139/5491/4119 2D & 3D PIDF-LO writer (optional country, round-trip coordinates, `<gp:usage-rules>`), and all 12 Chapter 3 code lists. |
 | [`seamline-check`](crates/seamline-check) | Independent raw-JSON checker against NENA's schema + 28 rules (35-defect self-test) and embedded `SIX` v0.1 Draft 2020-12 schemas + US registries (never uses `seamline-eido`'s structs/ID builders or `seamline-six` structs). |
-| [`seamline-six`](crates/seamline-six) | `SIX` v0.1 runtime crate: typed wire model, durable crash-safe `ReceiverEngine` (3-bucket operational views), per-recipient `DisclosurePolicy`, durable `PublisherStore`, and explicit TLS 1.3 mTLS HTTP server / hosted exchange conditional `PUT` / client with bounded streaming gzip. |
+| [`seamline-six`](crates/seamline-six) | `SIX` v0.1 runtime crate: typed wire model, synchronous CAS storage contracts + crash-safe `FsStore`, deterministic retention sweeps/purges, closed-enum transactional `AuditOutbox`, per-recipient `DisclosurePolicy`, durable `PublisherStore`, 3-bucket `ReceiverEngine`, `EidoResolver` contract, and explicit TLS 1.3 mTLS HTTP server / hosted exchange conditional `PUT` / Exchange `Prefer: wait` long-poll / `rustls` PKI live reload / client (`http` feature). |
+| [`seamline-six-sqlite`](crates/seamline-six-sqlite) | External opt-in SQLite portability reference (`rusqlite` bundled, depends only on `seamline-six` with default features disabled) proving transactional CAS backends, recipient-partitioned structured incident indexing, and `SqliteAuditSink` without adding SQLite to default builds. |
+| [`seamline-six-eido`](crates/seamline-six-eido) | Conditional incident `SIX -> EIDO` compiler (`Exact \| Projected \| Blocked` + `subset_exact`), agency profiles, independent `seamline-check` + reverse-subset projection gate, and optional Direct-mode `/eido` resolver. |
 | [`seamline-map`](crates/seamline-map) | Reusable versioned mapping files (`mapping_version = 1`), source-agnostic incident model, fail-closed collision-checked EIDO adapter, and optional conservative `SIX` v0.1 adapter (`six` feature). |
 | [`seamline-sim`](crates/seamline-sim) | Synthetic multi-discipline CAD scenarios (`structure_fire`, `freeway_overpass_crash`, `pinecrest_incidents`). |
 | [`seamline-ticketscad`](crates/seamline-ticketscad) | Live adapter for unmodified TicketsCAD v4 (`X-Webhook-Signature-V2` verification, External API v1 client, state bridge, civic/datetime normalization, incomplete-narrative advisories). |
 | [`seamline-convey`](crates/seamline-convey) | NENA-STA-024.1.1-2025 mTLS conveyance: WebSocket subscribe/notify (`emergency-ent1.1`/`1.0`), Retrieval Service (`/IncidentData/v1`), local replaceable test CA, pre-parse size caps, and section 3.14 JSONL audit logging. |
 | [`seamline-board`](crates/seamline-board) | Strictly view-only multi-agency CAD console subscribing to multiple STA-024 mTLS feeds with separate Holding/Active/Closed bands, common labels + local-code reveal, server-side HTML stripping, 30s stale-feed detection, and SSE live updates. |
-| [`seamline-cli`](crates/seamline-cli) | The `seamline` binary (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`, `board`, `six`). |
+| [`seamline-cli`](crates/seamline-cli) | The `seamline` binary (`sim`, `adapt`, `check`, `demo`, `codes`, `ticketscad`, `convey`, `board`, `six [check\|adapt\|serve\|push\|pull\|eido\|retention]`; opt-in `--features sqlite`). |
 
 ### Project documentation
 
 - [AGENTS.md](AGENTS.md) — fast repository map, boundaries, and verification commands for contributors and coding agents.
 - [spec/README.md](spec/README.md) — **Seamline Incident Exchange (`SIX` v0.1)**: free-to-adopt (`MIT OR Apache-2.0`) open inter-CAD protocol specification, JSON Schema 2020-12 definitions, US NENA/APCO EIDO profile, fleet extension, and RFP procurement language.
 - [conformance/README.md](conformance/README.md) — adversarial positive, negative, and multi-step sequence test suite verified in Rust (`seamline-check`) with a minimal zero-dependency Python 3 parity smoke check (`scripts/check-six-conformance.py`).
-- [docs/GAPS.md](docs/GAPS.md) — all 45 documented standards gaps, ambiguities, CAD mismatches, and implementation choices.
+- [docs/GAPS.md](docs/GAPS.md) — all 47 documented standards gaps, ambiguities, CAD mismatches, and implementation choices.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — crate boundaries, CLI contracts, and security/trust boundaries.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — thesis, rules that hold, milestone evidence/limits, and open decisions.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, rules, recipes for adding checker rules or CAD adapters, and where help is wanted.
@@ -351,7 +356,7 @@ and step-by-step recipes:
 - **Working dispatchers & PSAP staff:** Run `seamline board demo`, review the
   board layout and fictional agency mappings, and tell us what a dispatcher
   working a neighbor's call still needs on screen.
-- **NG9-1-1 / NENA standards reviewers:** Confirm, dispute, or expand the 45
+- **NG9-1-1 / NENA standards reviewers:** Confirm, dispute, or expand the 47
   entries in [docs/GAPS.md](docs/GAPS.md) — especially auditing `NENA-STA-010`
   registries ([G-06](docs/GAPS.md#g-06), [G-07](docs/GAPS.md#g-07)) and
   verifying our `STA-024` findings ([G-37](docs/GAPS.md#g-37)–[G-42](docs/GAPS.md#g-42)).

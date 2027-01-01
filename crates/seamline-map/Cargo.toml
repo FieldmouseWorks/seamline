@@ -14,7 +14,7 @@ six = ["dep:seamline-six"]
 
 [dependencies]
 seamline-eido.workspace = true
-seamline-six = { workspace = true, optional = true, default-features = false }
+seamline-six = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 time.workspace = true

@@ -4,6 +4,8 @@ members = [
   "crates/seamline-eido",
   "crates/seamline-check",
   "crates/seamline-six",
+  "crates/seamline-six-sqlite",
+  "crates/seamline-six-eido",
   "crates/seamline-map",
   "crates/seamline-sim",
   "crates/seamline-ticketscad",
@@ -33,6 +35,7 @@ jsonschema = { version = "0.61.2", default-features = false }
 rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 roxmltree = "0.21"
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 rustls-pki-types = { version = "1", features = ["std"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -52,7 +55,9 @@ x509-parser = "0.18"
 
 seamline-eido = { path = "crates/seamline-eido" }
 seamline-check = { path = "crates/seamline-check" }
-seamline-six = { path = "crates/seamline-six" }
+seamline-six = { path = "crates/seamline-six", default-features = false }
+seamline-six-sqlite = { path = "crates/seamline-six-sqlite" }
+seamline-six-eido = { path = "crates/seamline-six-eido" }
 seamline-map = { path = "crates/seamline-map" }
 seamline-sim = { path = "crates/seamline-sim" }
 seamline-ticketscad = { path = "crates/seamline-ticketscad" }
